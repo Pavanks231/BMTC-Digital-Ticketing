@@ -8,12 +8,36 @@ CREATE TABLE IF NOT EXISTS passengers (
   passenger_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   full_name VARCHAR(100) NOT NULL,
   email VARCHAR(254) NOT NULL,
+  mobile_number VARCHAR(20) NULL,
   password_hash VARCHAR(255) NOT NULL,
+  date_of_birth DATE NULL,
+  senior_verification_status ENUM('unverified', 'pending', 'verified', 'rejected') NOT NULL DEFAULT 'unverified',
+  senior_verification_updated_at DATETIME NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (passenger_id),
-  UNIQUE KEY uq_passengers_email (email)
+  UNIQUE KEY uq_passengers_email (email),
+  UNIQUE KEY uq_passengers_mobile_number (mobile_number)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS passenger_login_otps (
+  otp_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  mobile_number VARCHAR(20) NULL,
+  email VARCHAR(254) NULL,
+  purpose ENUM('login', 'email_verification', 'mobile_verification', 'password_reset') NOT NULL DEFAULT 'login',
+  code_hash VARCHAR(255) NOT NULL,
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  expires_at DATETIME NOT NULL,
+  consumed_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (otp_id),
+  KEY idx_passenger_login_otps_mobile_created (mobile_number, created_at),
+  KEY idx_passenger_login_otps_email_created (email, created_at),
+  KEY idx_passenger_login_otps_mobile_purpose_created (mobile_number, purpose, created_at),
+  KEY idx_passenger_login_otps_email_purpose_created (email, purpose, created_at),
+  CONSTRAINT chk_passenger_login_otps_attempts CHECK (attempts <= 5),
+  CONSTRAINT chk_passenger_login_otps_identifier CHECK ((mobile_number IS NULL) <> (email IS NULL))
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS student_passes (
@@ -21,6 +45,8 @@ CREATE TABLE IF NOT EXISTS student_passes (
   passenger_id BIGINT UNSIGNED NOT NULL,
   pass_public_id CHAR(36) NOT NULL,
   route_code VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+  route_direction_id BIGINT UNSIGNED NULL,
+  boarding_stop_sequence SMALLINT UNSIGNED NOT NULL DEFAULT 1,
   pass_number VARCHAR(40) NOT NULL,
   institution_name VARCHAR(150) NOT NULL,
   valid_from DATE NOT NULL,
@@ -33,6 +59,7 @@ CREATE TABLE IF NOT EXISTS student_passes (
   UNIQUE KEY uq_student_passes_public_id (pass_public_id),
   UNIQUE KEY uq_student_passes_number (pass_number),
   KEY idx_student_passes_route_code (route_code),
+  KEY idx_student_passes_route_direction (route_direction_id),
   KEY idx_student_passes_passenger_status (passenger_id, status, valid_until),
   CONSTRAINT fk_student_passes_passenger
     FOREIGN KEY (passenger_id) REFERENCES passengers (passenger_id)
@@ -57,6 +84,7 @@ CREATE TABLE IF NOT EXISTS conductors (
 CREATE TABLE IF NOT EXISTS buses (
   bus_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   registration_number VARCHAR(32) NOT NULL,
+  service_type ENUM('ordinary', 'express', 'ac', 'vayu_vajra') NOT NULL DEFAULT 'ordinary',
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (bus_id),
@@ -66,6 +94,7 @@ CREATE TABLE IF NOT EXISTS buses (
 CREATE TABLE IF NOT EXISTS routes (
   route_code VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   route_name VARCHAR(100) NOT NULL,
+  area_scope ENUM('city', 'extended') NOT NULL DEFAULT 'city',
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   source_name VARCHAR(100) NOT NULL DEFAULT 'provided_workbook',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -73,9 +102,81 @@ CREATE TABLE IF NOT EXISTS routes (
   KEY idx_routes_name (route_name)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS student_pass_activation_keys (
+  activation_key_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  pass_number VARCHAR(40) NOT NULL,
+  activation_key_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  route_code VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  route_direction_id BIGINT UNSIGNED NULL,
+  boarding_stop_sequence SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  institution_name VARCHAR(150) NOT NULL,
+  valid_from DATE NOT NULL,
+  valid_until DATE NOT NULL,
+  status ENUM('available', 'claimed', 'revoked') NOT NULL DEFAULT 'available',
+  claimed_passenger_id BIGINT UNSIGNED NULL,
+  claimed_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (activation_key_id),
+  UNIQUE KEY uq_student_pass_activation_pass_number (pass_number),
+  UNIQUE KEY uq_student_pass_activation_key_hash (activation_key_hash),
+  KEY idx_student_pass_activation_status_route (status, route_code, valid_until),
+  KEY idx_student_pass_activation_direction (route_direction_id),
+  CONSTRAINT fk_student_pass_activation_route
+    FOREIGN KEY (route_code) REFERENCES routes (route_code)
+    ON DELETE RESTRICT,
+  CONSTRAINT fk_student_pass_activation_passenger
+    FOREIGN KEY (claimed_passenger_id) REFERENCES passengers (passenger_id)
+    ON DELETE RESTRICT,
+  CONSTRAINT chk_student_pass_activation_validity CHECK (valid_until >= valid_from)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS commuter_passes (
+  commuter_pass_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  public_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  passenger_id BIGINT UNSIGNED NOT NULL,
+  option_code VARCHAR(50) NOT NULL,
+  service_code ENUM('ordinary', 'ordinary_extended', 'express_extended', 'ac') NOT NULL,
+  requires_extended_route BOOLEAN NOT NULL DEFAULT FALSE,
+  period_label VARCHAR(20) NOT NULL,
+  service_label VARCHAR(80) NOT NULL,
+  coverage_label VARCHAR(150) NOT NULL,
+  fare_amount DECIMAL(8,2) NOT NULL,
+  currency CHAR(3) NOT NULL DEFAULT 'INR',
+  valid_from DATE NOT NULL,
+  valid_until DATE NOT NULL,
+  payment_status ENUM('not_integrated', 'paid') NOT NULL DEFAULT 'not_integrated',
+  status ENUM('active', 'expired', 'cancelled') NOT NULL DEFAULT 'active',
+  issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (commuter_pass_id),
+  UNIQUE KEY uq_commuter_passes_public_id (public_id),
+  KEY idx_commuter_passes_passenger_validity (passenger_id, status, valid_until),
+  CONSTRAINT fk_commuter_passes_passenger
+    FOREIGN KEY (passenger_id) REFERENCES passengers (passenger_id)
+    ON DELETE RESTRICT,
+  CONSTRAINT chk_commuter_passes_validity CHECK (valid_until >= valid_from),
+  CONSTRAINT chk_commuter_passes_fare CHECK (fare_amount >= 0)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS pass_payment_orders (
+  provider_order_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  passenger_id BIGINT UNSIGNED NOT NULL,
+  option_code VARCHAR(50) NOT NULL,
+  option_snapshot JSON NOT NULL,
+  amount_paise INT UNSIGNED NOT NULL,
+  currency CHAR(3) NOT NULL,
+  provider_payment_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin UNIQUE,
+  commuter_pass_id BIGINT UNSIGNED UNIQUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_pass_payment_pending (passenger_id, option_code, commuter_pass_id),
+  FOREIGN KEY (passenger_id) REFERENCES passengers (passenger_id),
+  FOREIGN KEY (commuter_pass_id) REFERENCES commuter_passes (commuter_pass_id)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS stops (
   stop_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   stop_name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  latitude DECIMAL(10,7) NULL,
+  longitude DECIMAL(10,7) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (stop_id),
   UNIQUE KEY uq_stops_name (stop_name)
@@ -104,6 +205,7 @@ CREATE TABLE IF NOT EXISTS route_stops (
   stop_id BIGINT UNSIGNED NOT NULL,
   sequence_number SMALLINT UNSIGNED NOT NULL,
   distance_from_previous_km DECIMAL(7,3) NULL,
+  distance_from_start_km DECIMAL(8,3) NULL,
   PRIMARY KEY (route_direction_id, sequence_number),
   KEY idx_route_stops_stop (stop_id),
   CONSTRAINT fk_route_stops_direction
@@ -189,7 +291,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   passenger_total SMALLINT UNSIGNED NOT NULL,
   fare_total DECIMAL(8,2) NOT NULL,
   currency CHAR(3) NOT NULL DEFAULT 'INR',
-  payment_status ENUM('not_required', 'not_integrated') NOT NULL DEFAULT 'not_integrated',
+  payment_status ENUM('not_required', 'not_integrated', 'pending', 'paid', 'failed') NOT NULL DEFAULT 'not_integrated',
   status ENUM('valid', 'used', 'expired', 'cancelled') NOT NULL DEFAULT 'valid',
   issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   used_at DATETIME NULL,
@@ -226,6 +328,67 @@ CREATE TABLE IF NOT EXISTS tickets (
   CONSTRAINT chk_tickets_fare_total CHECK (fare_total >= 0)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS passenger_booking_scans (
+  booking_scan_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  passenger_id BIGINT UNSIGNED NOT NULL,
+  bus_id BIGINT UNSIGNED NOT NULL,
+  trip_id BIGINT UNSIGNED NOT NULL,
+  route_direction_id BIGINT UNSIGNED NOT NULL,
+  boarding_stop_sequence SMALLINT UNSIGNED NOT NULL,
+  expires_at DATETIME NOT NULL,
+  consumed_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (booking_scan_id),
+  UNIQUE KEY uq_passenger_booking_scans_token_hash (token_hash),
+  KEY idx_passenger_booking_scans_passenger_expiry (passenger_id, expires_at, consumed_at),
+  CONSTRAINT fk_passenger_booking_scans_passenger
+    FOREIGN KEY (passenger_id) REFERENCES passengers (passenger_id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_passenger_booking_scans_bus
+    FOREIGN KEY (bus_id) REFERENCES buses (bus_id)
+    ON DELETE RESTRICT,
+  CONSTRAINT fk_passenger_booking_scans_trip
+    FOREIGN KEY (trip_id) REFERENCES trips (trip_id)
+    ON DELETE RESTRICT,
+  CONSTRAINT fk_passenger_booking_scans_route_direction
+    FOREIGN KEY (route_direction_id) REFERENCES route_directions (route_direction_id)
+    ON DELETE RESTRICT,
+  CONSTRAINT fk_passenger_booking_scans_boarding_stop
+    FOREIGN KEY (route_direction_id, boarding_stop_sequence)
+    REFERENCES route_stops (route_direction_id, sequence_number)
+    ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS payment_orders (
+  payment_order_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  passenger_id BIGINT UNSIGNED NOT NULL,
+  booking_scan_id BIGINT UNSIGNED NOT NULL,
+  provider_order_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  provider_payment_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  destination_stop_sequence SMALLINT UNSIGNED NOT NULL,
+  registration_number VARCHAR(32) NOT NULL,
+  passenger_counts JSON NOT NULL,
+  amount_paise INT UNSIGNED NOT NULL,
+  currency CHAR(3) NOT NULL DEFAULT 'INR',
+  status ENUM('created', 'paid', 'failed') NOT NULL DEFAULT 'created',
+  ticket_public_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  paid_at DATETIME NULL,
+  PRIMARY KEY (payment_order_id),
+  UNIQUE KEY uq_payment_orders_provider_order (provider_order_id),
+  UNIQUE KEY uq_payment_orders_provider_payment (provider_payment_id),
+  UNIQUE KEY uq_payment_orders_booking_scan (booking_scan_id),
+  UNIQUE KEY uq_payment_orders_ticket (ticket_public_id),
+  KEY idx_payment_orders_passenger_created (passenger_id, created_at),
+  CONSTRAINT fk_payment_orders_passenger
+    FOREIGN KEY (passenger_id) REFERENCES passengers (passenger_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_payment_orders_booking_scan
+    FOREIGN KEY (booking_scan_id) REFERENCES passenger_booking_scans (booking_scan_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_payment_orders_ticket
+    FOREIGN KEY (ticket_public_id) REFERENCES tickets (public_id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS ticket_passenger_counts (
   ticket_id BIGINT UNSIGNED NOT NULL,
   category ENUM('general', 'child', 'senior_citizen', 'student') NOT NULL,
@@ -259,6 +422,52 @@ CREATE TABLE IF NOT EXISTS ticket_verifications (
     FOREIGN KEY (conductor_id) REFERENCES conductors (conductor_id)
     ON DELETE RESTRICT,
   CONSTRAINT fk_ticket_verifications_trip
+    FOREIGN KEY (trip_id) REFERENCES trips (trip_id)
+    ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS commuter_pass_verifications (
+  verification_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  scanned_public_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  commuter_pass_id BIGINT UNSIGNED NULL,
+  conductor_id BIGINT UNSIGNED NOT NULL,
+  trip_id BIGINT UNSIGNED NULL,
+  result ENUM('accepted', 'expired', 'not_yet_valid', 'wrong_service', 'wrong_area', 'not_valid', 'not_found', 'no_active_trip') NOT NULL,
+  verified_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (verification_id),
+  KEY idx_commuter_pass_verifications_conductor_date (conductor_id, verified_at),
+  KEY idx_commuter_pass_verifications_pass_date (commuter_pass_id, verified_at),
+  CONSTRAINT fk_commuter_pass_verifications_pass
+    FOREIGN KEY (commuter_pass_id) REFERENCES commuter_passes (commuter_pass_id)
+    ON DELETE SET NULL,
+  CONSTRAINT fk_commuter_pass_verifications_conductor
+    FOREIGN KEY (conductor_id) REFERENCES conductors (conductor_id)
+    ON DELETE RESTRICT,
+  CONSTRAINT fk_commuter_pass_verifications_trip
+    FOREIGN KEY (trip_id) REFERENCES trips (trip_id)
+    ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS student_pass_verifications (
+  verification_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  scanned_public_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  student_pass_id BIGINT UNSIGNED NULL,
+  conductor_id BIGINT UNSIGNED NOT NULL,
+  trip_id BIGINT UNSIGNED NULL,
+  scanned_stop_sequence SMALLINT UNSIGNED NULL,
+  expected_stop_sequence SMALLINT UNSIGNED NULL,
+  result ENUM('accepted', 'expired', 'not_yet_valid', 'wrong_route', 'wrong_starting_point', 'not_valid', 'not_found', 'no_active_trip', 'no_current_stop') NOT NULL,
+  verified_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (verification_id),
+  KEY idx_student_pass_verifications_conductor_date (conductor_id, verified_at),
+  KEY idx_student_pass_verifications_pass_date (student_pass_id, verified_at),
+  CONSTRAINT fk_student_pass_verifications_pass
+    FOREIGN KEY (student_pass_id) REFERENCES student_passes (student_pass_id)
+    ON DELETE SET NULL,
+  CONSTRAINT fk_student_pass_verifications_conductor
+    FOREIGN KEY (conductor_id) REFERENCES conductors (conductor_id)
+    ON DELETE RESTRICT,
+  CONSTRAINT fk_student_pass_verifications_trip
     FOREIGN KEY (trip_id) REFERENCES trips (trip_id)
     ON DELETE SET NULL
 ) ENGINE=InnoDB;

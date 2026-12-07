@@ -129,7 +129,7 @@ export async function listActiveBuses() {
 
 export async function findBusBoardingInfo(registrationNumber) {
   const [busRows] = await pool.execute(
-    `SELECT bus_id, registration_number
+    `SELECT bus_id, registration_number, service_type
        FROM buses
       WHERE registration_number = ? AND is_active = TRUE
       LIMIT 1`,
@@ -139,8 +139,8 @@ export async function findBusBoardingInfo(registrationNumber) {
   if (!bus) return null;
 
   const [tripRows] = await pool.execute(
-    `SELECT t.trip_code, t.status, t.current_stop_sequence, t.route_direction_id,
-            r.route_code, r.route_name, rd.direction_name, rd.route_description,
+    `SELECT t.trip_id, t.trip_code, t.status, t.current_stop_sequence, t.route_direction_id,
+            r.route_code, r.route_name, r.area_scope, rd.direction_name, rd.route_description,
             current_s.stop_name AS boarding_stop
        FROM trips t
        JOIN route_directions rd ON rd.route_direction_id = t.route_direction_id
@@ -175,6 +175,13 @@ export async function findBusBoardingInfo(registrationNumber) {
 
   return {
     bus: { registrationNumber: bus.registration_number },
+    bookingContext: trip ? {
+      busId: Number(bus.bus_id),
+      registrationNumber: bus.registration_number,
+      tripId: Number(trip.trip_id),
+      routeDirectionId: Number(trip.route_direction_id),
+      boardingStopSequence: currentStopSequence,
+    } : null,
     trip: trip ? {
       code: trip.trip_code,
       status: trip.status,
@@ -193,7 +200,7 @@ export async function findBusBoardingInfo(registrationNumber) {
 
 export async function findBusFareQuoteContext(registrationNumber, executor = pool, lockActiveTrip = false) {
   const [busRows] = await executor.execute(
-    `SELECT bus_id, registration_number
+    `SELECT bus_id, registration_number, service_type
        FROM buses
       WHERE registration_number = ? AND is_active = TRUE
       LIMIT 1`,
@@ -205,7 +212,7 @@ export async function findBusFareQuoteContext(registrationNumber, executor = poo
   const lockClause = lockActiveTrip ? '\n      FOR UPDATE' : '';
   const [tripRows] = await executor.execute(
     `SELECT t.trip_id, t.trip_code, t.status, t.current_stop_sequence, t.route_direction_id,
-            r.route_code, r.route_name, rd.direction_name, rd.route_description
+            r.route_code, r.route_name, r.area_scope, rd.direction_name, rd.route_description
        FROM trips t
        JOIN route_directions rd ON rd.route_direction_id = t.route_direction_id
        JOIN routes r ON r.route_code = rd.route_code
@@ -218,7 +225,8 @@ export async function findBusFareQuoteContext(registrationNumber, executor = poo
   if (!trip) return { bus, trip: null, stops: [] };
 
   const [stopRows] = await executor.execute(
-    `SELECT rs.sequence_number, s.stop_name
+    `SELECT rs.sequence_number, rs.distance_from_previous_km,
+            rs.distance_from_start_km, s.stop_name, s.latitude, s.longitude
        FROM route_stops rs
        JOIN stops s ON s.stop_id = rs.stop_id
       WHERE rs.route_direction_id = ?
@@ -231,6 +239,7 @@ export async function findBusFareQuoteContext(registrationNumber, executor = poo
     trip: {
       id: Number(trip.trip_id),
       routeDirectionId: Number(trip.route_direction_id),
+      areaScope: trip.area_scope,
       code: trip.trip_code,
       status: trip.status,
       currentStopSequence: trip.current_stop_sequence === null
@@ -244,6 +253,14 @@ export async function findBusFareQuoteContext(registrationNumber, executor = poo
     stops: stopRows.map((stop) => ({
       sequence: Number(stop.sequence_number),
       name: stop.stop_name,
+      distanceFromPreviousKm: stop.distance_from_previous_km === null
+        ? null
+        : Number(stop.distance_from_previous_km),
+      distanceFromStartKm: stop.distance_from_start_km === null
+        ? null
+        : Number(stop.distance_from_start_km),
+      latitude: stop.latitude === null ? null : Number(stop.latitude),
+      longitude: stop.longitude === null ? null : Number(stop.longitude),
     })),
   };
 }
@@ -287,7 +304,13 @@ export async function findActiveOrdinaryFareRates(executor = pool) {
   };
 }
 
-export async function findCurrentVerifiedStudentPass(passengerId, routeCode, executor = pool) {
+export async function findCurrentVerifiedStudentPass(
+  passengerId,
+  routeCode,
+  routeDirectionId,
+  boardingStopSequence,
+  executor = pool,
+) {
   const [rows] = await executor.execute(
     `SELECT sp.student_pass_id
        FROM passengers p
@@ -295,10 +318,12 @@ export async function findCurrentVerifiedStudentPass(passengerId, routeCode, exe
       WHERE p.passenger_id = ? AND p.is_active = TRUE
         AND sp.status = 'verified'
         AND sp.route_code = ?
+        AND sp.route_direction_id = ?
+        AND sp.boarding_stop_sequence = ?
         AND CURDATE() BETWEEN sp.valid_from AND sp.valid_until
       ORDER BY sp.valid_until DESC, sp.student_pass_id DESC
       LIMIT 1`,
-    [passengerId, routeCode],
+    [passengerId, routeCode, routeDirectionId, boardingStopSequence],
   );
   return rows[0] ? { id: Number(rows[0].student_pass_id) } : null;
 }

@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeLogin, normalizeRegistration } from '../validators/authValidation.js';
+import {
+  normalizeLogin,
+  normalizeMobileNumber,
+  normalizeOtpVerification,
+  normalizePassengerLogin,
+  normalizeRegistration,
+} from '../validators/authValidation.js';
 
 test('registration trims the name and normalizes email', () => {
   const result = normalizeRegistration({
@@ -28,4 +34,29 @@ test('login normalizes the email and leaves the password unchanged', () => {
   const result = normalizeLogin({ email: ' USER@example.test ', password: ' case-sensitive ' });
   assert.deepEqual(result.errors, []);
   assert.deepEqual(result.value, { email: 'user@example.test', password: ' case-sensitive ' });
+});
+
+test('passenger registration normalizes a local Indian mobile number', () => {
+  const result = normalizeRegistration({
+    fullName: 'Demo Rider',
+    email: 'rider@example.test',
+    mobileNumber: '98765 43210',
+    password: 'SafePass!123',
+  });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.value.mobileNumber, '+919876543210');
+});
+
+test('passenger login accepts email or normalized mobile identifiers', () => {
+  assert.deepEqual(normalizePassengerLogin({ identifier: 'Rider@example.test', password: 'secret' }).value, {
+    identifierType: 'email', identifierValue: 'rider@example.test', email: 'rider@example.test', mobileNumber: '', password: 'secret',
+  });
+  assert.equal(normalizePassengerLogin({ identifier: '+91 98765 43210', password: 'secret' }).value.mobileNumber, '+919876543210');
+});
+
+test('OTP verification accepts email or mobile identifiers and rejects invalid codes', () => {
+  assert.equal(normalizeOtpVerification({ identifier: 'rider@example.test', otp: '123456' }).value.identifierType, 'email');
+  assert.equal(normalizeOtpVerification({ identifier: '9876543210', otp: '123456' }).value.identifierType, 'mobile');
+  assert.ok(normalizeMobileNumber('12345').errors.length);
+  assert.ok(normalizeOtpVerification({ mobileNumber: '9876543210', otp: '123' }).errors.some((error) => /6-digit/.test(error)));
 });

@@ -1,0 +1,16 @@
+{
+  "notice": "Fictional local demo bus registrations; these are not verified BMTC fleet records.",
+  "serviceType": "ordinary",
+  "buses": [
+    "KA-01-F-0000",
+    "KA-01-F-0001",
+    "KA-01-F-0002",
+    "KA-01-F-0003",
+    "KA-01-F-0004",
+    "KA-01-F-0005",
+    "KA-01-F-0006",
+    "KA-01-F-0007",
+    "KA-01-F-0008",
+    "KA-01-F-0009"
+  ]
+}

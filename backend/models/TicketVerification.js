@@ -2,10 +2,19 @@ import { pool } from '../config/database.js';
 
 export async function findConductorActiveTripForUpdate(connection, conductorId) {
   const [rows] = await connection.execute(
-    `SELECT trip_id, trip_code, bus_id
-       FROM trips
-      WHERE conductor_id = ? AND status = 'running'
-      ORDER BY started_at DESC, trip_id DESC
+    `SELECT t.trip_id, t.trip_code, t.bus_id, t.route_direction_id,
+            t.current_stop_sequence, bus.service_type,
+            r.area_scope, r.route_code, rd.direction_name, current_stop.stop_name AS current_stop_name
+       FROM trips t
+       JOIN buses bus ON bus.bus_id = t.bus_id
+       JOIN route_directions rd ON rd.route_direction_id = t.route_direction_id
+       JOIN routes r ON r.route_code = rd.route_code
+       LEFT JOIN route_stops current_rs
+         ON current_rs.route_direction_id = t.route_direction_id
+        AND current_rs.sequence_number = t.current_stop_sequence
+       LEFT JOIN stops current_stop ON current_stop.stop_id = current_rs.stop_id
+      WHERE t.conductor_id = ? AND t.status = 'running'
+      ORDER BY t.started_at DESC, t.trip_id DESC
       LIMIT 1
       FOR UPDATE`,
     [conductorId],
@@ -15,6 +24,15 @@ export async function findConductorActiveTripForUpdate(connection, conductorId) 
     id: Number(row.trip_id),
     code: row.trip_code,
     busId: Number(row.bus_id),
+    routeDirectionId: Number(row.route_direction_id),
+    serviceType: row.service_type,
+    areaScope: row.area_scope,
+    routeCode: row.route_code,
+    direction: row.direction_name,
+    currentStopSequence: row.current_stop_sequence === null
+      ? null
+      : Number(row.current_stop_sequence),
+    currentStop: row.current_stop_name,
   } : null;
 }
 

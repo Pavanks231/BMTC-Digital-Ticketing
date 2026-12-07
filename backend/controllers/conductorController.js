@@ -2,27 +2,27 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { sessionCookieOptions } from '../config/sessionCookie.js';
 import {
-  findConductorByEmail,
+  findConductorByIdentifier,
   findConductorDashboard,
   setConductorTripCurrentStop,
 } from '../models/Conductor.js';
-import { normalizeLogin } from '../validators/authValidation.js';
+import { normalizeConductorLogin } from '../validators/conductorAuthValidation.js';
 import { normalizeStopUpdate } from '../validators/conductorValidation.js';
 
 const COOKIE_NAME = 'bmtc_conductor_session';
 const SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 export async function loginConductor(req, res, next) {
-  const { value, errors } = normalizeLogin(req.body);
+  const { value, errors } = normalizeConductorLogin(req.body);
   if (errors.length) return res.status(400).json({ message: errors[0], errors });
 
   try {
-    const conductor = await findConductorByEmail(value.email);
+    const conductor = await findConductorByIdentifier(value.identifier);
     const passwordMatches = conductor
       ? await bcrypt.compare(value.password, conductor.password_hash)
       : false;
 
     if (!conductor || !conductor.is_active || !passwordMatches) {
-      return res.status(401).json({ message: 'Email or password is incorrect.' });
+      return res.status(401).json({ message: 'Conductor ID or password is incorrect.' });
     }
 
     const token = jwt.sign(

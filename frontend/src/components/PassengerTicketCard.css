@@ -1,15 +1,16 @@
 .passenger-ticket-card { display: grid; gap: 14px; padding: 16px; border: 1px solid #dce8dc; border-radius: 9px; background: #fbfcf8; }
 .ticket-card-header { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding-bottom: 11px; border-bottom: 1px solid #e5ece2; }
 .ticket-card-header .eyebrow { margin: 0 0 4px; color: #728477; font-size: 8px; }
-.ticket-card-header h3 { margin: 0; color: #2c4937; font: 700 17px Manrope,sans-serif; letter-spacing: -.03em; }
+.ticket-card-header h3 { margin: 0; color: #2c4937; font: 700 17px 'Segoe UI','Nirmala UI',Arial,sans-serif; letter-spacing: -.03em; }
 .ticket-card-header small { display: block; margin-top: 3px; color: #7c887e; font-size: 8px; }
 .ticket-status { padding: 5px 8px; border-radius: 99px; color: #28714d; background: #e7f3e7; font-size: 8px; font-weight: 800; text-transform: uppercase; }
 .ticket-status-used { color: #7a6541; background: #f5eedc; }
 .ticket-status-expired,.ticket-status-cancelled { color: #8c4439; background: #fae8e3; }
 .ticket-card-main { display: grid; grid-template-columns: 135px 1fr; gap: 14px; align-items: start; }
+.receipt-inactive-code{align-self:center;margin:0;padding:12px;border:1px dashed #c9d4ca;border-radius:7px;color:#66746a;background:#f5f7f4;font-size:9px;line-height:1.5;text-align:center}
 .ticket-card-details { display: grid; gap: 5px; min-width: 0; color: #34483a; }
 .ticket-route-label { margin: 0; color: #6d7c70; font-size: 8px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
-.ticket-card-details>strong { color: #2f684a; font: 700 12px Manrope,sans-serif; line-height: 1.45; }
+.ticket-card-details>strong { color: #2f684a; font: 700 12px 'Segoe UI','Nirmala UI',Arial,sans-serif; line-height: 1.45; }
 .ticket-journey { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 5px 0; color: #405245; font-size: 8px; font-weight: 700; line-height: 1.45; }
 .ticket-journey i { color: #7c9681; font-style: normal; }
 .ticket-fare-items { display: grid; gap: 4px; margin: 0; padding: 7px 0; border-top: 1px solid #e5ece2; list-style: none; }
@@ -19,4 +20,6 @@
 .ticket-total strong { color: #276a4a; font-size: 13px; }
 .ticket-payment-note,.ticket-privacy-note { margin: 2px 0 0; color: #7c877e; font-size: 8px; line-height: 1.5; }
 .ticket-privacy-note { padding-top: 10px; border-top: 1px solid #e5ece2; }
+.ticket-card-actions{display:grid;justify-items:end;gap:7px}.ticket-print-button{min-height:30px;padding:0 9px;border:1px solid #bfd1c1;border-radius:6px;color:#276a4a;background:#fff;font:700 10px 'Segoe UI','Nirmala UI',Arial,sans-serif;cursor:pointer}.ticket-print-button:hover{background:#eef5ee}
 @media (max-width: 440px) { .ticket-card-main { grid-template-columns: 1fr; } }
+@media print{body *{visibility:hidden!important}.passenger-ticket-card,.passenger-ticket-card *{visibility:visible!important}.passenger-ticket-card{position:absolute!important;inset:0 auto auto 0!important;width:100%!important;max-width:720px!important;margin:0!important;padding:24px!important;border:1px solid #78917d!important;border-radius:0!important;background:#fff!important;box-shadow:none!important;color:#111!important}.ticket-print-button{display:none!important}.ticket-card-main{grid-template-columns:150px 1fr!important}.ticket-card-details,.ticket-card-header h3,.ticket-card-details>strong,.ticket-total strong{color:#111!important}.ticket-payment-note,.ticket-privacy-note{color:#444!important}.ticket-status{border:1px solid #aaa;color:#111!important;background:#fff!important}}

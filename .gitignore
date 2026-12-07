@@ -3,6 +3,7 @@ dist/
 .env
 .env.*
 !.env.example
+backend/private/
 coverage/
 .DS_Store
 Thumbs.db

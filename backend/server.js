@@ -11,8 +11,12 @@ import conductorRoutes from './routes/conductorRoutes.js';
 import transitRoutes from './routes/transitRoutes.js';
 import ticketRoutes from './routes/ticketRoutes.js';
 import studentPassRoutes from './routes/studentPassRoutes.js';
+import passRoutes from './routes/passRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
+import paymentRoutes from './routes/paymentRoutes.js';
 import { pool } from './config/database.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { requireTrustedOrigin } from './middleware/requireTrustedOrigin.js';
 
 const port = Number(process.env.PORT || 5000);
 const host = process.env.HOST || '0.0.0.0';
@@ -37,7 +41,18 @@ const app = express();
 let databaseConnected = false;
 
 app.disable('x-powered-by');
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      scriptSrc: ["'self'", 'https://checkout.razorpay.com', 'https://*.razorpay.com'],
+      connectSrc: ["'self'", 'https://*.razorpay.com'],
+      frameSrc: ["'self'", 'https://*.razorpay.com'],
+      formAction: ["'self'", 'https://*.razorpay.com'],
+      imgSrc: ["'self'", 'data:', 'https://*.razorpay.com'],
+      fontSrc: ["'self'", 'data:', 'https://*.razorpay.com'],
+    },
+  },
+}));
 app.use(cors({
   origin(origin, callback) {
     if (!origin) return callback(null, false);
@@ -45,6 +60,7 @@ app.use(cors({
   },
   credentials: true,
 }));
+app.use('/api', requireTrustedOrigin(allowedOrigins));
 app.use(express.json({ limit: '16kb' }));
 app.use(cookieParser());
 
@@ -60,6 +76,9 @@ app.use('/api/conductor', conductorRoutes);
 app.use('/api/transit', transitRoutes);
 app.use('/api/tickets', ticketRoutes);
 app.use('/api/student-passes', studentPassRoutes);
+app.use('/api/passes', passRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/payments', paymentRoutes);
 
 if (existsSync(frontendIndex)) {
   app.use(express.static(frontendDist, { index: false }));

@@ -4,6 +4,8 @@ import {
   listActiveBuses,
   listActiveRoutes,
 } from '../models/TransitCatalog.js';
+import { pool } from '../config/database.js';
+import { createPassengerBookingScan, findActivePassengerBookingScan } from '../models/PassengerBookingScan.js';
 import { createFareQuote, FareQuoteError } from '../services/fareQuoteService.js';
 import { normalizeFareQuote } from '../validators/fareQuoteValidation.js';
 import {
@@ -62,7 +64,19 @@ export async function getBusBoardingInfo(req, res, next) {
         bus: boardingInfo.bus,
       });
     }
-    return res.json(boardingInfo);
+    const { bookingContext, ...publicBoardingInfo } = boardingInfo;
+    if (!Number.isInteger(bookingContext?.boardingStopSequence)) {
+      return res.status(409).json({ message: 'The conductor must set the current stop before passengers can book.' });
+    }
+    if (!bookingContext || !Number.isSafeInteger(req.auth?.passengerId)) {
+      return res.status(401).json({ message: 'Sign in as a passenger, then scan the bus QR again.' });
+    }
+    publicBoardingInfo.bookingToken = await createPassengerBookingScan(
+      pool,
+      req.auth.passengerId,
+      bookingContext,
+    );
+    return res.json(publicBoardingInfo);
   } catch (error) {
     return next(error);
   }
@@ -75,12 +89,20 @@ export async function postBusFareQuote(req, res, next) {
   if (errors.length) return res.status(400).json({ message: errors[0], errors });
 
   try {
+    const scan = await findActivePassengerBookingScan(pool, req.auth.passengerId, value.bookingToken);
+    if (!scan) return res.status(409).json({ message: 'This bus QR scan has expired or was already used. Scan the bus QR again.' });
     const quote = await createFareQuote({
       registrationNumber: registration.value.registrationNumber,
       destinationStopSequence: value.destinationStopSequence,
       passengerCounts: value.passengerCounts,
       passengerId: req.auth.passengerId,
     });
+    if (quote.ticketRecord.busId !== scan.busId
+      || quote.ticketRecord.tripId !== scan.tripId
+      || quote.ticketRecord.routeDirectionId !== scan.routeDirectionId
+      || quote.ticketRecord.boardingStopSequence !== scan.boardingStopSequence) {
+      return res.status(409).json({ message: 'The bus or boarding stop changed after your scan. Scan the bus QR again.' });
+    }
     const { ticketRecord, fareSchedule, ...quoteFields } = quote;
     const { id: fareScheduleId, ...publicFareSchedule } = fareSchedule;
     const publicQuote = { ...quoteFields, fareSchedule: publicFareSchedule };

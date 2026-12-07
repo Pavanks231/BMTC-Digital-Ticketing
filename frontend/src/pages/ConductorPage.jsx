@@ -1,21 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import api from '../services/api.js';
 import './ConductorPage.css';
-import TicketQrCode from '../components/TicketQrCode.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
+import ConductorTripSetup from '../components/ConductorTripSetup.jsx';
 
-const TicketQrScanner = lazy(() => import('../components/TicketQrScanner.jsx'));
-const StudentPassQrScanner = lazy(() => import('../components/StudentPassQrScanner.jsx'));
-
-function firstTripDestination(trip) {
-  if (!trip || trip.currentStopSequence === null) return '';
-  const nextStop = trip.stops.find((stop) => stop.sequence > trip.currentStopSequence);
-  return nextStop ? String(nextStop.sequence) : '';
-}
-
-function formatCurrency(amount, currency) {
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
-}
+const ConductorQrScanner = lazy(() => import('../components/ConductorQrScanner.jsx'));
 
 function serviceError(error) {
   return error.response?.data?.message
@@ -23,9 +14,13 @@ function serviceError(error) {
 }
 
 export default function ConductorPage() {
+  const { language, t } = useLanguage();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const conductorSection = pathname.split('/')[2] || 'home';
   const [dashboard, setDashboard] = useState(null);
   const [selectedStopSequence, setSelectedStopSequence] = useState('');
-  const [email, setEmail] = useState('conductor@example.test');
+  const [conductorIdentifier, setConductorIdentifier] = useState('DEMO-CON-001');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('error');
@@ -35,20 +30,24 @@ export default function ConductorPage() {
   const [verificationHistory, setVerificationHistory] = useState([]);
   const [verificationHistoryLoading, setVerificationHistoryLoading] = useState(false);
   const [verificationHistoryError, setVerificationHistoryError] = useState('');
-  const [verificationResult, setVerificationResult] = useState(null);
-  const [verificationError, setVerificationError] = useState('');
-  const [verifyingTicket, setVerifyingTicket] = useState(false);
-  const [assistedDestinationSequence, setAssistedDestinationSequence] = useState('');
-  const [assistedBookingBusy, setAssistedBookingBusy] = useState(false);
-  const [assistedBookingError, setAssistedBookingError] = useState('');
-  const [assistedTicket, setAssistedTicket] = useState(null);
+  const [studentPassHistory, setStudentPassHistory] = useState([]);
+  const [studentPassHistoryError, setStudentPassHistoryError] = useState('');
+  const [commuterPassHistory, setCommuterPassHistory] = useState([]);
+  const [commuterPassHistoryError, setCommuterPassHistoryError] = useState('');
+  const [scanResult, setScanResult] = useState(null);
+  const [scanError, setScanError] = useState('');
+  const [scanningQr, setScanningQr] = useState(false);
+  const [assistedPassId, setAssistedPassId] = useState('');
+  const [assistedDestination, setAssistedDestination] = useState('');
+  const [assistedBusy, setAssistedBusy] = useState(false);
+  const [assistedMessage, setAssistedMessage] = useState('');
+  const [assistedError, setAssistedError] = useState('');
 
   useEffect(() => {
     api.get('/conductor/dashboard')
       .then(({ data }) => {
         setDashboard(data);
         setSelectedStopSequence(data.trip?.currentStopSequence ? String(data.trip.currentStopSequence) : '');
-        setAssistedDestinationSequence(firstTripDestination(data.trip));
       })
       .catch((error) => {
         if (error.response?.status !== 401) setMessage(serviceError(error));
@@ -73,6 +72,12 @@ export default function ConductorPage() {
         if (current) setVerificationHistoryError(serviceError(error));
       })
       .finally(() => { if (current) setVerificationHistoryLoading(false); });
+    api.get('/conductor/passes/verification-history')
+      .then(({ data }) => { if (current) setCommuterPassHistory(data.verifications); })
+      .catch((error) => { if (current) setCommuterPassHistoryError(serviceError(error)); });
+    api.get('/conductor/student-passes/verification-history')
+      .then(({ data }) => { if (current) setStudentPassHistory(data.verifications); })
+      .catch((error) => { if (current) setStudentPassHistoryError(serviceError(error)); });
     return () => { current = false; };
   }, [dashboard?.conductor.id]);
 
@@ -83,11 +88,10 @@ export default function ConductorPage() {
     setMessageType('error');
 
     try {
-      await api.post('/conductor/auth/login', { email, password });
+      await api.post('/conductor/auth/login', { identifier: conductorIdentifier, password });
       const { data } = await api.get('/conductor/dashboard');
       setDashboard(data);
       setSelectedStopSequence(data.trip?.currentStopSequence ? String(data.trip.currentStopSequence) : '');
-      setAssistedDestinationSequence(firstTripDestination(data.trip));
       setPassword('');
     } catch (error) {
       setMessage(serviceError(error));
@@ -110,8 +114,6 @@ export default function ConductorPage() {
       });
       setDashboard(data.dashboard);
       setSelectedStopSequence(String(data.dashboard.trip.currentStopSequence));
-      setAssistedDestinationSequence(firstTripDestination(data.dashboard.trip));
-      setAssistedTicket(null);
       setMessage(data.message || 'Current stop updated.');
       setMessageType('success');
     } catch (error) {
@@ -122,42 +124,68 @@ export default function ConductorPage() {
     }
   }
 
-  async function handleTicketScanned(publicId) {
-    setVerifyingTicket(true);
-    setVerificationResult(null);
-    setVerificationError('');
+  async function handleQrScanned({ kind, publicId }) {
+    const endpoints = {
+      ticket: '/conductor/tickets/verify',
+      commuter_pass: '/conductor/passes/verify',
+      student_pass: '/conductor/student-passes/verify',
+    };
+    setScanningQr(true);
+    setScanResult(null);
+    setScanError('');
     try {
-      const { data } = await api.post('/conductor/tickets/verify', { publicId });
-      setVerificationResult(data.verification);
+      const { data } = await api.post(endpoints[kind], { publicId });
+      setScanResult({ kind, verification: data.verification });
+      const historyEndpoints = {
+        ticket: ['/conductor/tickets/verification-history', setVerificationHistory, setVerificationHistoryError],
+        commuter_pass: ['/conductor/passes/verification-history', setCommuterPassHistory, setCommuterPassHistoryError],
+        student_pass: ['/conductor/student-passes/verification-history', setStudentPassHistory, setStudentPassHistoryError],
+      };
+      const [historyEndpoint, setHistory, setHistoryError] = historyEndpoints[kind];
       try {
-        const history = await api.get('/conductor/tickets/verification-history');
-        setVerificationHistory(history.data.verifications);
-        setVerificationHistoryError('');
+        const history = await api.get(historyEndpoint);
+        setHistory(history.data.verifications);
+        setHistoryError('');
       } catch (error) {
-        setVerificationHistoryError(serviceError(error));
+        setHistoryError(serviceError(error));
       }
     } catch (error) {
-      setVerificationError(serviceError(error));
+      setScanError(serviceError(error));
     } finally {
-      setVerifyingTicket(false);
+      setScanningQr(false);
     }
   }
 
-  async function handleStudentPassScanned(studentPassPublicId) {
-    if (!assistedDestinationSequence) return;
-    setAssistedBookingBusy(true);
-    setAssistedBookingError('');
-    setAssistedTicket(null);
+  async function handleAssistedQrScanned({ kind, publicId }) {
+    setAssistedMessage('');
+    setAssistedError('');
+    if (kind !== 'student_pass') {
+      setAssistedError(t('Assisted student ticketing requires a student pass QR.'));
+      return;
+    }
+    setAssistedPassId(publicId);
+    setAssistedDestination('');
+    setAssistedMessage(t('Student pass QR captured. Choose a destination stop.'));
+  }
+
+  async function handleAssistedTicket(event) {
+    event.preventDefault();
+    if (!assistedPassId || !assistedDestination) return;
+    setAssistedBusy(true);
+    setAssistedError('');
+    setAssistedMessage('');
     try {
       const { data } = await api.post('/conductor/tickets/assisted', {
-        studentPassPublicId,
-        destinationStopSequence: Number(assistedDestinationSequence),
+        studentPassPublicId: assistedPassId,
+        destinationStopSequence: Number(assistedDestination),
       });
-      setAssistedTicket(data.ticket);
+      setAssistedMessage(data.message || t('Assisted student ticket created.'));
+      setAssistedPassId('');
+      setAssistedDestination('');
     } catch (error) {
-      setAssistedBookingError(serviceError(error));
+      setAssistedError(serviceError(error));
     } finally {
-      setAssistedBookingBusy(false);
+      setAssistedBusy(false);
     }
   }
 
@@ -166,60 +194,84 @@ export default function ConductorPage() {
       await api.post('/conductor/auth/logout');
       setDashboard(null);
       setSelectedStopSequence('');
-      setVerificationResult(null);
-      setAssistedTicket(null);
+      setScanResult(null);
       setMessage('You have signed out.');
       setMessageType('success');
+      navigate('/', { replace: true });
     } catch (error) {
       setMessage(serviceError(error));
       setMessageType('error');
     }
   }
 
+  const recentScans = [
+    ...verificationHistory.map((entry) => ({ ...entry, kind: 'ticket' })),
+    ...commuterPassHistory.map((entry) => ({ ...entry, kind: 'commuter_pass' })),
+    ...studentPassHistory.map((entry) => ({ ...entry, kind: 'student_pass' })),
+  ].sort((a, b) => new Date(b.verifiedAt) - new Date(a.verifiedAt)).slice(0, 50);
+
+  const scanKindLabel = (kind) => t({
+    ticket: 'Ticket',
+    commuter_pass: 'Commuter pass',
+    student_pass: 'Student pass',
+  }[kind] || 'Pass');
+
+  if (!checkingSession && !dashboard) return <Navigate to="/" replace />;
+
   return (
     <section className="portal-page page-width conductor-page">
-      <Link className="back-link" to="/">← Back to home</Link>
+      {conductorSection !== 'home' && <Link className="back-link" to="/conductor">← {t('Back to dashboard')}</Link>}
 
       {checkingSession ? (
         <div className="portal-card auth-card" role="status">
-          <p className="eyebrow">CONDUCTOR PORTAL · PHASE 3</p>
-          <p className="portal-description">Checking your sign-in…</p>
+          <p className="eyebrow">{t('CONDUCTOR PORTAL')}</p>
+          <p className="portal-description">{t('Checking your sign-in…')}</p>
         </div>
       ) : dashboard ? (
         <section className="conductor-dashboard" aria-labelledby="dashboard-title">
           <div className="dashboard-heading">
             <div>
-              <p className="eyebrow">CONDUCTOR PORTAL · PHASE 9</p>
-              <h1 id="dashboard-title">Your trip,<br /><span>at a glance.</span></h1>
-              <p className="portal-description">Welcome, {dashboard.conductor.fullName}. Manage your current stop and verify tickets for the assigned trip.</p>
+              <p className="eyebrow">{t('CONDUCTOR PORTAL')}</p>
+              <h1 id="dashboard-title">{conductorSection === 'home' ? t('Welcome, {name}.', { name: dashboard.conductor.fullName.split(' ')[0] }) : t({ route: 'Route and direction', stops: 'Update current stop', scan: 'Ticket and pass scanner', assisted: 'Assisted student ticket', history: 'Verification history' }[conductorSection] || 'Conductor services')}</h1>
+              <p className="portal-description">{conductorSection === 'home'
+                ? t('Manage your assigned bus, update its stop, and verify passenger tickets and passes.')
+                : t('Active trip: {bus} · Route {route} {direction}', { bus: dashboard.trip?.busRegistrationNumber || t('No bus assigned'), route: dashboard.trip?.routeCode || '—', direction: t(dashboard.trip?.direction || '') })}</p>
             </div>
-            <button className="button button-secondary dashboard-signout" type="button" onClick={handleSignOut}>Sign out</button>
+            <button className="button button-secondary dashboard-signout" type="button" onClick={handleSignOut}>{t('Sign out')}</button>
           </div>
 
-          {message && <p className={`auth-message ${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>{message}</p>}
+          {message && <p className={`auth-message ${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>{t(message)}</p>}
 
-          {dashboard.trip ? (
+          {['home', 'route'].includes(conductorSection) && <ConductorTripSetup trip={dashboard.trip} onChange={data => {
+            setDashboard(data);
+            setSelectedStopSequence(data.trip?.currentStopSequence ? String(data.trip.currentStopSequence) : '');
+            setScanResult(null);
+            setAssistedPassId('');
+            setAssistedDestination('');
+          }} />}
+
+          {dashboard.trip && ['home', 'route', 'stops'].includes(conductorSection) ? (
             <div className="trip-layout">
               <article className="trip-summary">
                 <div className="trip-summary-top">
-                  <span className="trip-status"><i /> Trip in progress</span>
+                  <span className="trip-status"><i /> {t('Trip in progress')}</span>
                   <span className="trip-code">{dashboard.trip.code}</span>
                 </div>
-                <p className="eyebrow">ASSIGNED BUS</p>
+                <p className="eyebrow">{t('ASSIGNED BUS')}</p>
                 <h2>{dashboard.trip.busRegistrationNumber}</h2>
                 <div className="trip-route-title">
-                  <span>Route {dashboard.trip.routeCode}</span>
+                  <span>{t('ROUTE')} {dashboard.trip.routeCode}</span>
                   <strong>{dashboard.trip.routeName} · {dashboard.trip.direction}</strong>
                   <small>{dashboard.trip.description}</small>
                 </div>
                 <div className="current-stop-panel">
-                  <span>Current stop</span>
-                  <strong>{dashboard.trip.currentStop || 'Not set'}</strong>
-                  <small>Stop {dashboard.trip.currentStopSequence} of {dashboard.trip.stops.length}</small>
-                  {dashboard.trip.currentStopUpdatedAt && <small>Last updated {new Date(dashboard.trip.currentStopUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small>}
+                  <span>{t('Current stop')}</span>
+                  <strong>{dashboard.trip.currentStop || t('Not set')}</strong>
+                  <small>{t('Stop {current} of {total}', { current: dashboard.trip.currentStopSequence, total: dashboard.trip.stops.length })}</small>
+                  {dashboard.trip.currentStopUpdatedAt && <small>{t('Last updated {time}', { time: new Date(dashboard.trip.currentStopUpdatedAt).toLocaleTimeString(language === 'kn' ? 'kn-IN' : 'en-IN', { hour: 'numeric', minute: '2-digit' }) })}</small>}
                 </div>
-                <form className="stop-update-form" onSubmit={handleCurrentStopUpdate}>
-                  <label htmlFor="current-stop-sequence">Set the current bus stop
+                {conductorSection === 'stops' && <form className="stop-update-form" onSubmit={handleCurrentStopUpdate}>
+                  <label htmlFor="current-stop-sequence">{t('Set the current bus stop')}
                     <select
                       id="current-stop-sequence"
                       value={selectedStopSequence}
@@ -227,7 +279,7 @@ export default function ConductorPage() {
                       required
                     >
                       {dashboard.trip.stops.map((stop) => (
-                        <option key={stop.sequence} value={stop.sequence}>Stop {stop.sequence}: {stop.name}</option>
+                        <option key={stop.sequence} value={stop.sequence}>{t('Stop {sequence}', { sequence: stop.sequence })}: {stop.name}</option>
                       ))}
                     </select>
                   </label>
@@ -236,162 +288,187 @@ export default function ConductorPage() {
                     type="submit"
                     disabled={updatingStop || !selectedStopSequence || Number(selectedStopSequence) === dashboard.trip.currentStopSequence}
                   >
-                    {updatingStop ? 'Updating stop…' : 'Update current stop'}
+                    {updatingStop ? t('Updating stop…') : t('Update current stop')}
                   </button>
-                  <p className="dashboard-note">Passengers scanning this bus’s static QR will see the updated boarding stop.</p>
-                </form>
+                  <p className="dashboard-note">{t('Passengers scanning this bus’s static QR will see the updated boarding stop.')}</p>
+                </form>}
               </article>
 
-              <article className="stop-list-card">
-                <div className="stop-list-heading">
-                  <div>
-                    <p className="eyebrow">ROUTE STOPS</p>
-                    <h2>Journey sequence</h2>
-                  </div>
-                  <span>{dashboard.trip.stops.length} stops</span>
-                </div>
-                <ol className="journey-stops">
-                  {dashboard.trip.stops.map((stop) => (
-                    <li className={stop.isCurrent ? 'current' : ''} key={stop.sequence}>
-                      <span className="journey-marker" aria-hidden="true">{stop.isCurrent ? '●' : ''}</span>
-                      <span className="journey-stop-name">{stop.name}</span>
-                      {stop.isCurrent && <span className="current-label">CURRENT</span>}
-                    </li>
-                  ))}
-                </ol>
-              </article>
             </div>
-          ) : (
+          ) : !dashboard.trip && ['home', 'route', 'stops'].includes(conductorSection) ? (
             <article className="trip-empty">
-              <span className="portal-icon conductor-icon" aria-hidden="true">C</span>
-              <h2>No active trip assigned</h2>
-              <p className="portal-description">There is no running bus trip linked to this conductor right now.</p>
+              <h2>{t('No active trip assigned')}</h2>
+              <p className="portal-description">{t('Choose an available bus and route from the dashboard to start your trip.')}</p>
             </article>
+          ) : null}
+
+          {conductorSection === 'home' && (
+            <nav className="conductor-hub-grid" aria-label={t('Conductor tools')}>
+              <Link className="conductor-hub-card" to="/conductor/route"><span className="hub-card-index">01</span><span><strong>{t('Choose your bus and route')}</strong><small>{t('Review your active route, direction, and ordered stops.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
+              <Link className="conductor-hub-card" to="/conductor/stops"><span className="hub-card-index">02</span><span><strong>{t('Update current stop')}</strong><small>{t('Set the boarding point passengers see after scanning the bus QR.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
+              <Link className="conductor-hub-card featured" to="/conductor/scan"><span className="hub-card-index">03</span><span><strong>{t('Unified QR scanner')}</strong><small>{t('Verify passenger tickets, commuter passes, and student passes.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
+              <Link className="conductor-hub-card" to="/conductor/assisted"><span className="hub-card-index">04</span><span><strong>{t('Assisted student ticket')}</strong><small>{t('Issue an individual ticket for a student with a valid pass.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
+              <Link className="conductor-hub-card" to="/conductor/history"><span className="hub-card-index">05</span><span><strong>{t('Verification history')}</strong><small>{t('Review recent ticket and pass checks.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
+            </nav>
           )}
 
-          <section className="ticket-verification-panel" aria-labelledby="ticket-verification-title">
+          {(conductorSection === 'scan' || conductorSection === 'history') && <section className="ticket-verification-panel" aria-labelledby="ticket-verification-title">
             <div className="ticket-verification-heading">
               <div>
-                <p className="eyebrow">PHASE 9 · TICKET CHECK</p>
-                <h2 id="ticket-verification-title">Verify a passenger ticket</h2>
-                <p className="portal-description">Scan the passenger’s QR. Tickets are accepted only for your active trip and can be used once.</p>
+                <p className="eyebrow">{t('TICKET & PASS CHECK')}</p>
+                <h2 id="ticket-verification-title">{t(conductorSection === 'scan' ? 'Scan ticket or pass' : 'Recent verification history')}</h2>
+                {conductorSection === 'scan' && <p className="portal-description">{t('Use this one scanner for passenger tickets, commuter passes, and student passes. Student passes are checked against the pass route and assigned starting point; no destination is needed.')}</p>}
               </div>
               {dashboard.trip && <span className="verification-trip-badge">{dashboard.trip.busRegistrationNumber} · {dashboard.trip.code}</span>}
             </div>
-            {dashboard.trip ? (
-              <Suspense fallback={<p className="auth-hint">Preparing ticket scanner…</p>}>
-                <TicketQrScanner onTicketScanned={handleTicketScanned} disabled={verifyingTicket} />
+            {conductorSection === 'scan' && (dashboard.trip ? (
+              <Suspense fallback={<p className="auth-hint">{t('Preparing QR scanner…')}</p>}>
+                <ConductorQrScanner onQrScanned={handleQrScanned} disabled={scanningQr} />
               </Suspense>
             ) : (
-              <p className="verification-no-trip">Ticket scanning is disabled because there is no active trip assigned.</p>
-            )}
-            {verifyingTicket && <p className="auth-message" role="status">Checking ticket against this trip…</p>}
-            {verificationError && <p className="auth-message error" role="alert">{verificationError}</p>}
-            {verificationResult && (
-              <article className={`ticket-verification-result ${verificationResult.accepted ? 'accepted' : 'rejected'}`} role={verificationResult.accepted ? 'status' : 'alert'}>
-                <span>{verificationResult.accepted ? 'TICKET ACCEPTED' : 'NOT ACCEPTED'}</span>
-                <strong>{verificationResult.message}</strong>
-                {verificationResult.ticket && (
-                  <div className="verified-ticket-details">
-                    <p><b>Ticket</b> {verificationResult.ticket.reference} · <b>Bus</b> {verificationResult.ticket.busRegistrationNumber}</p>
-                    <p><b>Route</b> {verificationResult.ticket.routeCode} {verificationResult.ticket.direction} · {verificationResult.ticket.tripCode}</p>
-                    <p><b>Journey</b> {verificationResult.ticket.boardingStop} → {verificationResult.ticket.destinationStop}</p>
-                    <p><b>Passengers</b> {verificationResult.ticket.passengerCount} · <b>Fare</b> {new Intl.NumberFormat('en-IN', { style: 'currency', currency: verificationResult.ticket.currency }).format(verificationResult.ticket.fareTotal)}</p>
-                  </div>
-                )}
-              </article>
-            )}
-            <div className="assisted-booking-panel">
-              <div className="assisted-booking-heading">
-                <div><p className="eyebrow">STUDENT PASS QR</p><h3>Scan and issue student ticket</h3></div>
-              </div>
-              <p className="assisted-booking-description">Choose the destination, then scan the student’s pass QR. The system checks that it is active and approved for this route, then issues one ticket for the pass holder.</p>
-              {dashboard.trip?.currentStopSequence !== null && dashboard.trip?.currentStopSequence !== undefined ? (
-                <div className="assisted-booking-form">
-                  <label htmlFor="assisted-destination">Destination stop
-                    <select
-                      id="assisted-destination"
-                      value={assistedDestinationSequence}
-                      onChange={(event) => { setAssistedDestinationSequence(event.target.value); setAssistedTicket(null); }}
-                      required
-                    >
-                      {dashboard.trip.stops
-                        .filter((stop) => stop.sequence > dashboard.trip.currentStopSequence)
-                        .map((stop) => <option value={stop.sequence} key={stop.sequence}>Stop {stop.sequence}: {stop.name}</option>)}
-                    </select>
-                  </label>
-                  {assistedBookingError && <p className="auth-message error" role="alert">{assistedBookingError}</p>}
-                  <Suspense fallback={<p className="auth-hint">Preparing the student pass scanner…</p>}>
-                    <StudentPassQrScanner
-                      onPassScanned={handleStudentPassScanned}
-                      disabled={assistedBookingBusy || !assistedDestinationSequence}
-                    />
-                  </Suspense>
-                  {assistedBookingBusy && <p className="auth-message" role="status">Verifying route eligibility and issuing the student’s ticket…</p>}
-                </div>
-              ) : (
-                <p className="verification-no-trip">Set a current stop on an active trip before creating an assisted ticket.</p>
-              )}
-              {assistedTicket && (
-                <article className="assisted-ticket-printable" aria-live="polite">
-                  <div className="assisted-ticket-heading">
-                    <div><p className="eyebrow">STUDENT PASS VERIFIED</p><h4>Assisted ticket {assistedTicket.reference}</h4></div>
-                    <span>VALID</span>
-                  </div>
-                  <div className="assisted-ticket-details">
-                    <p><b>Trip</b> {assistedTicket.trip.code} · Bus {dashboard.trip.busRegistrationNumber}</p>
-                    <p><b>Journey</b> {assistedTicket.boardingStop.name} → {assistedTicket.destinationStop.name}</p>
-                    <p><b>Fare due</b> {formatCurrency(assistedTicket.fare.total, assistedTicket.fare.currency)}</p>
-                  </div>
-                  <TicketQrCode value={assistedTicket.qrValue} reference={assistedTicket.reference} caption="Download or print this QR for the student." />
-                  <button className="button button-secondary print-ticket-button" type="button" onClick={() => window.print()}>Print student ticket</button>
-                  <p className="assisted-ticket-print-note">Keep the printed ticket with the student. The QR contains only a random ticket ID and can be validated once.</p>
+              <p className="verification-no-trip">{t('Scanning is disabled because there is no active trip assigned.')}</p>
+            ))}
+            {conductorSection === 'scan' && scanningQr && <p className="auth-message" role="status">{t('Checking ticket or pass against this trip…')}</p>}
+            {conductorSection === 'scan' && scanError && <p className="auth-message error" role="alert">{scanError}</p>}
+            {conductorSection === 'scan' && scanResult && (() => {
+              const { kind, verification } = scanResult;
+              const label = kind === 'ticket'
+                ? (verification.accepted ? 'TICKET ACCEPTED' : 'NOT ACCEPTED')
+                : kind === 'student_pass'
+                  ? (verification.accepted ? 'STUDENT PASS APPROVED' : 'STUDENT PASS NOT APPROVED')
+                  : (verification.accepted ? 'PASS ACCEPTED' : 'PASS NOT ACCEPTED');
+              return (
+                <article className={'ticket-verification-result ' + (verification.accepted ? 'accepted' : 'rejected')} role={verification.accepted ? 'status' : 'alert'}>
+                  <span>{t(label)}</span>
+                  <strong>{t(verification.message)}</strong>
+                  {verification.ticket && (
+                    <div className="verified-ticket-details">
+                      <p><b>{t('Ticket')}</b> {verification.ticket.reference} · <b>{t('BUS')}</b> {verification.ticket.busRegistrationNumber}</p>
+                      <p><b>{t('ROUTE')}</b> {verification.ticket.routeCode} {verification.ticket.direction} · {verification.ticket.tripCode}</p>
+                      <p><b>{t('Journey')}</b> {verification.ticket.boardingStop} to {verification.ticket.destinationStop}</p>
+                      <p><b>{t('Passengers')}</b> {verification.ticket.passengerCount} · <b>{t('Fare')}</b> {new Intl.NumberFormat('en-IN', { style: 'currency', currency: verification.ticket.currency }).format(verification.ticket.fareTotal)}</p>
+                    </div>
+                  )}
+                  {verification.pass && (
+                    <div className="verified-ticket-details">
+                      <p><b>{t('Pass')}</b> {verification.pass.reference}</p>
+                      {kind === 'commuter_pass' ? (
+                        <>
+                          <p>{t(verification.pass.period)} · {t(verification.pass.service)}</p>
+                          <p><b>{t('Coverage')}</b> {t(verification.pass.coverage)}</p>
+                          {verification.trip && <p><b>{t('ROUTE')}</b> {verification.trip.routeCode} · {t(verification.trip.serviceType)} · {t(verification.trip.areaScope)}</p>}
+                        </>
+                      ) : (
+                        <>
+                          <p><b>{t('Assigned route')}</b> {verification.pass.routeCode} · {verification.pass.direction}</p>
+                          {verification.trip && <p><b>{t('Active trip')}</b> {verification.trip.routeCode} · {verification.trip.direction}</p>}
+                          <p><b>{t('Expected starting point')}</b> {verification.pass.startingPoint || t('Not assigned')}</p>
+                          {verification.trip?.currentStop && <p><b>{t('Checked at stop')}</b> {verification.trip.currentStop}</p>}
+                          {verification.result === 'wrong_starting_point' && <p className="student-pass-start-error">{t('Wrong starting point: this pass must be used from {stop}.', { stop: verification.pass.startingPoint || t('Not assigned') })}</p>}
+                        </>
+                      )}
+                      <p><b>{t('Validity')}</b> {verification.pass.validFrom} to {verification.pass.validUntil}</p>
+                    </div>
+                  )}
                 </article>
-              )}
-            </div>
+              );
+            })()}
             <div className="verification-history">
               <div className="verification-history-heading">
-                <div><p className="eyebrow">AUDIT LOG</p><h3>Ticket verification history</h3></div>
-                <span>{verificationHistory.length} recent</span>
+                <div><p className="eyebrow">{t('AUDIT LOG')}</p><h3>{t('Recent ticket and pass scans')}</h3></div>
+                <span>{recentScans.length} {t('recent')}</span>
               </div>
-              {verificationHistoryLoading && <p className="auth-hint" role="status">Loading verification history…</p>}
-              {verificationHistoryError && <p className="auth-message error" role="alert">{verificationHistoryError}</p>}
-              {!verificationHistoryLoading && verificationHistory.length === 0 ? (
-                <p className="verification-history-empty">Scanned ticket attempts for this conductor will appear here.</p>
+              {verificationHistoryLoading && <p className="auth-hint" role="status">{t('Loading verification history…')}</p>}
+              {[verificationHistoryError, commuterPassHistoryError, studentPassHistoryError].filter(Boolean).map((error) => <p className="auth-message error" role="alert" key={error}>{t(error)}</p>)}
+              {!verificationHistoryLoading && recentScans.length === 0 ? (
+                <p className="verification-history-empty">{t('Scanned tickets and passes for this conductor will appear here.')}</p>
               ) : (
                 <ul className="verification-history-list">
-                  {verificationHistory.map((entry, index) => (
-                    <li className={`verification-history-entry ${entry.result === 'accepted' ? 'accepted' : ''}`} key={`${entry.reference}-${entry.verifiedAt}-${index}`}>
-                      <span className="verification-outcome">{entry.result.replaceAll('_', ' ')}</span>
-                      <span className="verification-entry-detail"><b>{entry.reference}</b>{entry.routeCode ? ` · Route ${entry.routeCode} ${entry.direction}` : ''}{entry.boardingStop && entry.destinationStop ? ` · ${entry.boardingStop} to ${entry.destinationStop}` : ''}</span>
+                  {recentScans.map((entry, index) => (
+                    <li className={'verification-history-entry ' + (entry.result === 'accepted' ? 'accepted' : '')} key={entry.kind + '-' + entry.reference + '-' + entry.verifiedAt + '-' + index}>
+                      <span className="verification-outcome">{t(entry.result.replaceAll('_', ' '))}</span>
+                      <span className="verification-entry-detail"><b>{scanKindLabel(entry.kind)}</b> · {entry.reference}{entry.routeCode ? ' · Route ' + entry.routeCode : ''}{entry.scannedStop ? ' · ' + entry.scannedStop : ''}{entry.expectedStop ? ' · ' + t('Expected starting point') + ': ' + entry.expectedStop : ''}{entry.service ? ' · ' + entry.service : ''}</span>
                       <time>{new Date(entry.verifiedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</time>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-          </section>
+          </section>}
+
+          {conductorSection === 'assisted' && (
+            <section className="assisted-ticket-panel" aria-labelledby="assisted-ticket-title">
+              <div className="ticket-verification-heading">
+                <div><p className="eyebrow">{t('STUDENT ASSISTANCE')}</p><h2 id="assisted-ticket-title">{t('Issue an individual student ticket')}</h2><p className="portal-description">{t('Scan the student pass, choose the passenger’s destination, and issue a ticket under this active trip.')}</p></div>
+                {dashboard.trip && <span className="verification-trip-badge">{dashboard.trip.busRegistrationNumber} · {dashboard.trip.routeCode}</span>}
+              </div>
+              {dashboard.trip ? (
+                <>
+                  <Suspense fallback={<p className="auth-hint">{t('Preparing QR scanner…')}</p>}>
+                    <ConductorQrScanner onQrScanned={handleAssistedQrScanned} disabled={assistedBusy || Boolean(assistedPassId)} />
+                  </Suspense>
+                  {assistedPassId && <form className="assisted-ticket-form" onSubmit={handleAssistedTicket}>
+                    <p className="auth-message success" role="status">{t('Student pass QR captured. Choose a destination stop.')}</p>
+                    <label htmlFor="assisted-destination">{t('Destination stop')}
+                      <select id="assisted-destination" value={assistedDestination} onChange={(event) => setAssistedDestination(event.target.value)} required>
+                        <option value="">{t('Choose a destination')}</option>
+                        {dashboard.trip.stops.filter((stop) => stop.sequence > (dashboard.trip.currentStopSequence || 0)).map((stop) => <option key={stop.sequence} value={stop.sequence}>{t('Stop {sequence}', { sequence: stop.sequence })}: {stop.name}</option>)}
+                      </select>
+                    </label>
+                    <button className="button button-primary" type="submit" disabled={assistedBusy || !assistedDestination}>{assistedBusy ? t('Issuing ticket…') : t('Issue student ticket')}</button>
+                    <button className="button button-secondary" type="button" onClick={() => { setAssistedPassId(''); setAssistedDestination(''); setAssistedMessage(''); }}> {t('Scan another pass')} </button>
+                  </form>}
+                </>
+              ) : <p className="verification-no-trip">{t('An active trip is required before an assisted ticket can be issued.')}</p>}
+              {assistedMessage && !assistedPassId && <p className="auth-message success" role="status">{t(assistedMessage)}</p>}
+              {assistedError && <p className="auth-message error" role="alert">{t(assistedError)}</p>}
+            </section>
+          )}
+
+          {dashboard.trip && conductorSection === 'route' && (
+            <details className="stop-list-card" open={conductorSection === 'route'}>
+              <summary className="stop-list-heading">
+                <div>
+                  <p className="eyebrow">{t('ROUTE STOPS')}</p>
+                  <h2>{t('Journey sequence')}</h2>
+                </div>
+                <div className="stop-list-summary-meta">
+                  <span>{dashboard.trip.stops.length} {t('stops')}</span>
+                  <span className="stop-list-toggle-icon" aria-hidden="true">⌄</span>
+                </div>
+              </summary>
+              <ol className="journey-stops">
+                {dashboard.trip.stops.map((stop) => (
+                  <li className={stop.isCurrent ? 'current' : ''} key={stop.sequence}>
+                    <span className="journey-marker" aria-hidden="true">{stop.isCurrent ? '●' : ''}</span>
+                    <span className="journey-stop-name">{stop.name}</span>
+                    {stop.isCurrent && <span className="current-label">{t('CURRENT')}</span>}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
         </section>
       ) : (
         <div className="portal-card auth-card">
           <span className="portal-icon conductor-icon" aria-hidden="true">C</span>
-          <p className="eyebrow">CONDUCTOR PORTAL · PHASE 3</p>
-          <h1>Welcome<br /><span>aboard.</span></h1>
-          <p className="portal-description">Sign in to view the bus and route assigned to your demo account.</p>
+          <p className="eyebrow">{t('CONDUCTOR PORTAL')}</p>
+          <h1>{t('Welcome')}<br /><span>{t('aboard.')}</span></h1>
+          <p className="portal-description">{t('Sign in to view the bus and route assigned to your demo account.')}</p>
 
           <form className="auth-form" onSubmit={handleSubmit}>
             <label htmlFor="conductor-email">
-              Email address
-              <input id="conductor-email" name="email" type="email" autoComplete="username" maxLength={254} required value={email} onChange={(event) => setEmail(event.target.value)} />
+              {t('Conductor ID')}
+              <input id="conductor-email" name="identifier" autoComplete="username" maxLength={254} required value={conductorIdentifier} onChange={(event) => setConductorIdentifier(event.target.value)} />
             </label>
             <label htmlFor="conductor-password">
-              Password
-              <input id="conductor-password" name="password" type="password" autoComplete="current-password" minLength={8} maxLength={72} required value={password} onChange={(event) => setPassword(event.target.value)} />
+              {t('Password')}
+              <PasswordInput id="conductor-password" name="password" autoComplete="current-password" minLength={8} maxLength={72} required value={password} onChange={(event) => setPassword(event.target.value)} />
             </label>
-            <p className="auth-hint">Demo account: conductor@example.test. Use DEMO_CONDUCTOR_PASSWORD from backend/.env; if unset, it uses the student demo password.</p>
-            {message && <p className={`auth-message ${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>{message}</p>}
+            <p className="auth-hint">{t('Demo conductor ID: DEMO-CON-001. Use DEMO_CONDUCTOR_PASSWORD from backend/.env; if unset, it uses the student demo password.')}</p>
+            {message && <p className={`auth-message ${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>{t(message)}</p>}
             <button className="button button-primary auth-submit" type="submit" disabled={busy}>
-              {busy ? 'Please wait…' : 'Sign in'} {!busy && <span aria-hidden="true">→</span>}
+              {busy ? t('Please wait…') : t('Sign in')} {!busy && <span aria-hidden="true">→</span>}
             </button>
           </form>
         </div>

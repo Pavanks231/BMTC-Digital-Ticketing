@@ -11,7 +11,7 @@ import { requirePassenger } from '../middleware/requirePassenger.js';
 const router = Router();
 
 router.get('/buses', getBuses);
-router.get('/buses/:registrationNumber/boarding', getBusBoardingInfo);
+router.get('/buses/:registrationNumber/boarding', requirePassenger, getBusBoardingInfo);
 router.post('/buses/:registrationNumber/fare-quote', requirePassenger, postBusFareQuote);
 router.get('/routes', getRoutes);
 router.get('/routes/:routeCode/directions/:direction', getRouteDirection);

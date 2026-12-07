@@ -2,6 +2,7 @@
 .gitignore
 **/.env
 **/.env.*
+backend/private/
 **/node_modules
 **/dist
 **/coverage

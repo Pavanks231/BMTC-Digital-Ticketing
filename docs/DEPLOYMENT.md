@@ -89,5 +89,9 @@ Railway's current pricing includes a limited free trial/usage allowance and paid
 
 - Keep the demo dataset fictional. Do not load real student pass, identity, or contact information into this college prototype.
 - Use a new production `JWT_SECRET` and demo passwords; never upload `backend/.env`.
+- Set `OTP_PROVIDER=email` and configure SMTP for production email OTP. Production mobile OTP remains unavailable until an SMS provider is integrated. Never use the local demo OTP mode on a public deployment.
+- The optional payment path accepts Razorpay test keys only (`rzp_test_`); it is for a college demo, not live fare collection. Commuter-pass issuance still uses demo records and does not collect payment.
+- Conductor self-registration is disabled in production by default. If enabled, note that the demo form does not verify BMTC employment; use an approved staff-onboarding process for real accounts.
+- Admin trip management is protected by the single configured admin account. It can start and complete trips using the project sample route, bus, and conductor records; it is a college demo feature, not an operational BMTC dispatch system.
 - This project has no BMTC API integration or payment collection. Fares and route assignments are project sample data, not verified travel entitlements.
 - The Railway setup command seeds the demo accounts on container start. Do not use this starter deployment as a production ticketing service without revisiting that behavior, database backups, account administration, monitoring, and BMTC fare/pass rules.

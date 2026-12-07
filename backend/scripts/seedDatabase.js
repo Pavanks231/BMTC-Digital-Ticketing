@@ -1,9 +1,9 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/database.js';
 
@@ -11,6 +11,7 @@ const routesUrl = new URL('../database/data/routes_seed.json', import.meta.url);
 const studentsUrl = new URL('../database/data/demo_students.json', import.meta.url);
 const conductorsUrl = new URL('../database/data/demo_conductors.json', import.meta.url);
 const fareUrl = new URL('../database/data/ordinary_fare_chart.json', import.meta.url);
+const activationKeyFile = fileURLToPath(new URL('../private/demo_student_pass_activation_keys.json', import.meta.url));
 const routeData = JSON.parse(await readFile(routesUrl, 'utf8'));
 const studentData = JSON.parse(await readFile(studentsUrl, 'utf8'));
 const conductorData = JSON.parse(await readFile(conductorsUrl, 'utf8'));
@@ -73,6 +74,70 @@ function validateSeedData() {
     assert.equal(rate.stage, index + 1, 'Fare stages must be continuous from 1 through 30.');
     assert.equal(rate.distanceKm, rate.stage * fareData.distancePerStageKm, 'Fare stage distance does not match the chart.');
   }
+}
+
+async function seedDemoPassActivationKeys(connection, routeCode) {
+  if (process.env.NODE_ENV === 'production') return 0;
+
+  const [directions] = await connection.execute(
+    `SELECT route_direction_id FROM route_directions
+      WHERE route_code = ? ORDER BY route_direction_id LIMIT 1`,
+    [routeCode],
+  );
+  const routeDirectionId = directions[0]?.route_direction_id;
+  assert.ok(routeDirectionId, `No demo direction exists for student pass route ${routeCode}.`);
+
+  let keyDocument = { notice: 'Private, one-time demo activation keys. Do not commit or share publicly.', keys: [] };
+  try {
+    keyDocument = JSON.parse(await readFile(activationKeyFile, 'utf8'));
+    if (!Array.isArray(keyDocument.keys)) throw new Error('Demo pass activation key file must contain a keys array.');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+
+  const keysByPassNumber = new Map(keyDocument.keys.map((item) => [item.passNumber, item]));
+  let inserted = 0;
+  let fileChanged = false;
+  for (const [index, student] of studentData.students.entries()) {
+    const passNumber = `DEMO-LINK-2026-${String(index + 1).padStart(3, '0')}`;
+    const [existing] = await connection.execute(
+      'SELECT activation_key_id, route_direction_id FROM student_pass_activation_keys WHERE pass_number = ? LIMIT 1',
+      [passNumber],
+    );
+    if (existing.length) {
+      if (existing[0].route_direction_id === null) {
+        await connection.execute(
+          `UPDATE student_pass_activation_keys
+              SET route_direction_id = ?, boarding_stop_sequence = 1
+            WHERE activation_key_id = ?`,
+          [routeDirectionId, existing[0].activation_key_id],
+        );
+      }
+      continue;
+    }
+
+    let credentials = keysByPassNumber.get(passNumber);
+    if (!credentials) {
+      credentials = { passNumber, activationKey: randomBytes(24).toString('base64url') };
+      keysByPassNumber.set(passNumber, credentials);
+      fileChanged = true;
+    }
+    await connection.execute(
+      `INSERT INTO student_pass_activation_keys
+         (pass_number, activation_key_hash, route_code, route_direction_id, boarding_stop_sequence,
+          institution_name, valid_from, valid_until)
+       VALUES (?, ?, ?, ?, 1, ?, ?, ?)`,
+      [passNumber, createHash('sha256').update(credentials.activationKey, 'utf8').digest('hex'),
+        routeCode, routeDirectionId, student.institutionName, student.validFrom, student.validUntil],
+    );
+    inserted += 1;
+  }
+
+  if (fileChanged) {
+    await mkdir(resolve(activationKeyFile, '..'), { recursive: true });
+    await writeFile(activationKeyFile, `${JSON.stringify({ ...keyDocument, keys: [...keysByPassNumber.values()] }, null, 2)}\n`, { mode: 0o600 });
+  }
+  return inserted;
 }
 
 export async function seedDatabase() {
@@ -212,6 +277,16 @@ export async function seedDatabase() {
       );
     }
 
+    const activationKeysSeeded = await seedDemoPassActivationKeys(connection, demoPassRouteCode);
+
+    const [demoPassDirections] = await connection.execute(
+      `SELECT route_direction_id FROM route_directions
+        WHERE route_code = ? ORDER BY route_direction_id LIMIT 1`,
+      [demoPassRouteCode],
+    );
+    const demoPassRouteDirectionId = demoPassDirections[0]?.route_direction_id;
+    assert.ok(demoPassRouteDirectionId, `No route direction exists for demo student pass route ${demoPassRouteCode}.`);
+
     const studentEmails = studentData.students.map((student) => student.email);
     const emailMarkers = studentEmails.map(() => '?').join(',');
     const [passengerRows] = await connection.execute(
@@ -225,15 +300,18 @@ export async function seedDatabase() {
       assert.ok(passengerId, `Missing seeded passenger account for ${student.email}.`);
       await connection.execute(
         `INSERT INTO student_passes
-           (passenger_id, pass_public_id, route_code, pass_number, institution_name, valid_from, valid_until, status, verification_source, verified_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'verified' THEN CURRENT_TIMESTAMP ELSE NULL END)
+           (passenger_id, pass_public_id, route_code, route_direction_id, boarding_stop_sequence,
+            pass_number, institution_name, valid_from, valid_until, status, verification_source, verified_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'verified' THEN CURRENT_TIMESTAMP ELSE NULL END)
          ON DUPLICATE KEY UPDATE
            passenger_id = VALUES(passenger_id), route_code = VALUES(route_code),
+           route_direction_id = VALUES(route_direction_id), boarding_stop_sequence = VALUES(boarding_stop_sequence),
            institution_name = VALUES(institution_name),
            valid_from = VALUES(valid_from), valid_until = VALUES(valid_until),
            status = VALUES(status), verification_source = VALUES(verification_source),
            verified_at = VALUES(verified_at)`,
-        [passengerId, randomUUID(), demoPassRouteCode, student.passNumber, student.institutionName, student.validFrom, student.validUntil,
+        [passengerId, randomUUID(), demoPassRouteCode, demoPassRouteDirectionId,
+          student.passNumber, student.institutionName, student.validFrom, student.validUntil,
           student.status, student.verificationSource, student.status],
       );
     }
@@ -265,7 +343,7 @@ export async function seedDatabase() {
     );
 
     await connection.commit();
-    console.log(`Seeded ${routeData.routes.length} route codes, ${directions.length} directions, ${uniqueStopNames.length} stops, ${studentData.students.length} synthetic student accounts, ${conductorData.conductors.length} demo conductor assignment, and ${fareData.rates.length} ordinary fare stages.`);
+    console.log(`Seeded ${routeData.routes.length} route codes, ${directions.length} directions, ${uniqueStopNames.length} stops, ${studentData.students.length} synthetic student accounts, ${activationKeysSeeded} new private pass activation keys, ${conductorData.conductors.length} demo conductor assignment, and ${fareData.rates.length} ordinary fare stages.`);
   } catch (error) {
     await connection.rollback();
     throw error;

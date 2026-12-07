@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizePublicTicketId, normalizeTicketRequest } from '../validators/ticketValidation.js';
 
+const TEST_BOOKING_TOKEN = 'test_booking_token_1234567890_abcdefghijklm';
+
 test('ticket creation validates the bus, destination, and passenger counts', () => {
   const result = normalizeTicketRequest({
     registrationNumber: 'TEST-BUS-001',
     destinationStopSequence: 4,
+    bookingToken: TEST_BOOKING_TOKEN,
     passengerCounts: [{ category: 'general', count: 1 }],
   });
 
@@ -13,6 +16,7 @@ test('ticket creation validates the bus, destination, and passenger counts', () 
   assert.deepEqual(result.value, {
     registrationNumber: 'TEST-BUS-001',
     destinationStopSequence: 4,
+    bookingToken: TEST_BOOKING_TOKEN,
     passengerCounts: [{ category: 'general', count: 1 }],
   });
 });
@@ -21,6 +25,7 @@ test('ticket creation ignores client supplied fare, ticket id, and student pass 
   const result = normalizeTicketRequest({
     registrationNumber: 'TEST-BUS-001',
     destinationStopSequence: 4,
+    bookingToken: TEST_BOOKING_TOKEN,
     passengerCounts: [{ category: 'student', count: 1 }],
     fare: 0,
     publicId: '00000000-0000-4000-8000-000000000000',
@@ -31,6 +36,7 @@ test('ticket creation ignores client supplied fare, ticket id, and student pass 
   assert.deepEqual(result.value, {
     registrationNumber: 'TEST-BUS-001',
     destinationStopSequence: 4,
+    bookingToken: TEST_BOOKING_TOKEN,
     passengerCounts: [{ category: 'student', count: 1 }],
   });
 });

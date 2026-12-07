@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import './TicketQrCode.css';
 
 export default function TicketQrCode({ value, reference, caption = 'Show this code to the conductor.', purpose = 'ticket' }) {
+  const { t } = useLanguage();
   const [qrImage, setQrImage] = useState('');
   const [error, setError] = useState('');
 
@@ -26,13 +28,22 @@ export default function TicketQrCode({ value, reference, caption = 'Show this co
       {qrImage ? (
           <img
             src={qrImage}
-            alt={purpose === 'student-pass' ? 'Student travel pass QR code' : `Secure ticket QR code ${reference}`}
+            alt={t(
+              purpose === 'bus'
+                ? 'Static bus QR code {reference}'
+                : purpose === 'student-pass'
+                ? 'Student travel pass QR code'
+                : purpose === 'commuter-pass'
+                  ? 'Commuter travel pass QR code'
+                  : 'Secure ticket QR code {reference}',
+              { reference },
+            )}
           />
       ) : (
-        <span className="ticket-qr-placeholder" role={error ? 'alert' : 'status'}>{error || 'Preparing ticket QR…'}</span>
+        <span className="ticket-qr-placeholder" role={error ? 'alert' : 'status'}>{t(error || 'Preparing ticket QR…')}</span>
       )}
-      {qrImage && <a href={qrImage} download={`bmtc-${purpose}-${reference || 'qr'}.png`}>Download QR</a>}
-      <figcaption>{caption}</figcaption>
+      {qrImage && <a href={qrImage} download={`bmtc-${purpose}-${reference || 'qr'}.png`}>{t('Download QR')}</a>}
+      <figcaption>{t(caption)}</figcaption>
     </figure>
   );
 }

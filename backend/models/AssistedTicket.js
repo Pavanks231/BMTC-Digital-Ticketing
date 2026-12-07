@@ -29,12 +29,19 @@ export async function findConductorAssistedTripForUpdate(connection, conductorId
 export async function findStudentPassForAssistedTicket(connection, passPublicId) {
   const [rows] = await connection.execute(
     `SELECT sp.student_pass_id, sp.passenger_id, sp.route_code, pass_route.route_name,
+            sp.route_direction_id, sp.boarding_stop_sequence,
+            pass_direction.direction_name, starting_stop.stop_name AS starting_point,
             sp.status,
             p.is_active AS passenger_is_active,
             (CURDATE() BETWEEN sp.valid_from AND sp.valid_until) AS pass_is_current
        FROM student_passes sp
        JOIN passengers p ON p.passenger_id = sp.passenger_id
        LEFT JOIN routes pass_route ON pass_route.route_code = sp.route_code
+       LEFT JOIN route_directions pass_direction ON pass_direction.route_direction_id = sp.route_direction_id
+       LEFT JOIN route_stops starting_rs
+         ON starting_rs.route_direction_id = sp.route_direction_id
+        AND starting_rs.sequence_number = sp.boarding_stop_sequence
+       LEFT JOIN stops starting_stop ON starting_stop.stop_id = starting_rs.stop_id
       WHERE sp.pass_public_id = ?
       LIMIT 1
       FOR UPDATE`,
@@ -47,8 +54,14 @@ export async function findStudentPassForAssistedTicket(connection, passPublicId)
     passengerId: Number(row.passenger_id),
     routeCode: row.route_code,
     routeName: row.route_name,
+    routeDirectionId: row.route_direction_id === null ? null : Number(row.route_direction_id),
+    direction: row.direction_name,
+    boardingStopSequence: Number(row.boarding_stop_sequence),
+    startingPoint: row.starting_point,
     isValid: Boolean(row.passenger_is_active)
       && row.status === 'verified'
+      && row.route_direction_id !== null
+      && Boolean(row.starting_point)
       && Boolean(row.pass_is_current),
   };
 }

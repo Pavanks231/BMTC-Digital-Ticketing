@@ -21,6 +21,20 @@ export function chargeableStagesForStopIntervals(stopIntervalCount, stopInterval
   return stages;
 }
 
+export function chargeableStagesForDistance(distanceKm, distancePerStageKm = 2) {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
+    throw new RangeError('Measured route distance must be a positive number.');
+  }
+  if (!Number.isFinite(distancePerStageKm) || distancePerStageKm <= 0) {
+    throw new RangeError('The configured fare stage distance is invalid.');
+  }
+  const stages = Math.max(1, Math.ceil(distanceKm / distancePerStageKm));
+  if (stages > 30) {
+    throw new RangeError('The supplied fare chart covers trips up to 30 chargeable stages.');
+  }
+  return stages;
+}
+
 /**
  * Calculate from server-loaded rates and a stop interval count derived by the
  * backend. Never pass fare, stop count, or pass-verification values from a
@@ -33,13 +47,18 @@ export function calculateFare({
   studentPassVerifiedCount = 0,
   stopIntervalsPerStage = 3,
   distancePerStageKm = 2,
+  measuredDistanceKm = null,
+  distanceSource = 'stop_interval_fallback',
   currency = 'INR',
 }) {
   if (!Array.isArray(passengerCounts) || passengerCounts.length === 0) {
     throw new TypeError('At least one passenger category and count are required.');
   }
 
-  const stages = chargeableStagesForStopIntervals(stopIntervalCount, stopIntervalsPerStage);
+  const hasMeasuredDistance = Number.isFinite(measuredDistanceKm) && measuredDistanceKm > 0;
+  const stages = hasMeasuredDistance
+    ? chargeableStagesForDistance(measuredDistanceKm, distancePerStageKm)
+    : chargeableStagesForStopIntervals(stopIntervalCount, stopIntervalsPerStage);
   const rates = ratesByStage instanceof Map ? ratesByStage.get(stages) : ratesByStage?.[stages];
   if (!rates) throw new Error(`No fare is configured for ${stages} chargeable stages.`);
 
@@ -96,7 +115,8 @@ export function calculateFare({
   const totalPaise = lineItems.reduce((sum, item) => sum + Math.round(item.subtotal * 100), 0);
   return {
     stopIntervalCount,
-    estimatedDistanceKm: stages * distancePerStageKm,
+    estimatedDistanceKm: hasMeasuredDistance ? Number(measuredDistanceKm.toFixed(3)) : stages * distancePerStageKm,
+    distanceSource: hasMeasuredDistance ? distanceSource : 'stop_interval_fallback',
     chargeableStages: stages,
     currency,
     lineItems,

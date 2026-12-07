@@ -22,6 +22,49 @@
 .student-pass-panel .ticket-qr { width: 150px; }
 .student-pass-panel .ticket-qr img { width: 112px; }
 @media(max-width:560px) { .student-pass-panel { grid-template-columns: 1fr; } .student-pass-panel .ticket-qr { justify-self: center; } }
+.passenger-dashboard-card { width: min(900px, 100%); }
+.signed-in-view { display: grid; gap: 4px; }
+.regular-pass-panel,.student-pass-section { display: grid; gap: 13px; margin: 20px 0; padding: 17px; border: 1px solid #e2e9df; border-radius: 9px; background: #fbfcf8; }
+.pass-section-heading .eyebrow { margin: 0 0 5px; color: #728477; font-size: 8px; }
+.pass-section-heading h2 { margin: 0; color: #2e4035; font-size: 18px; letter-spacing: -.03em; }
+.pass-section-heading>p:last-child { margin: 6px 0 0; color: #7a867e; font-size: 9px; line-height: 1.6; }
+.regular-pass-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 9px; }
+.regular-pass-card { display: grid; align-content: start; gap: 8px; padding: 12px; border: 1px solid #e4e9e1; border-radius: 7px; background: #fff; }
+.regular-pass-card h3 { margin: 0; color: #34483a; font-size: 13px; }
+.regular-pass-card p { margin: 0; color: #7a867e; font-size: 9px; line-height: 1.5; }
+.regular-pass-card .pass-service-label { color: #728477; font-size: 8px; font-weight: 700; text-transform: uppercase; }
+.regular-pass-card .pass-price { color: #276a4a; font: 700 20px 'Segoe UI','Nirmala UI',Arial,sans-serif; }
+.pass-catalog-note { margin: 0; color: #768378; font-size: 8px; line-height: 1.6; }
+.pass-catalog-note a { color: #276a4a; font-weight: 700; text-decoration: underline; }
+.regular-pass-card .button { min-height: 34px; padding: 0 8px; font-size: 8px; }
+.regular-pass-card .button:disabled { color: #7a867e; background: #f3f5f1; cursor: not-allowed; opacity: 1; }
+.student-pass-section>.coming-next { margin: 0; }
+.student-pass-link-form { display: grid; gap: 11px; }
+.student-pass-link-form label { display: grid; gap: 6px; color: #34443a; font-size: 9px; font-weight: 700; }
+.student-pass-link-form input { width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid #dfe5df; border-radius: 6px; outline: none; color: #17221e; background: #fff; font: 11px 'Segoe UI',Arial,sans-serif; }
+.student-pass-link-form input:focus { border-color: #5b9f7b; box-shadow: 0 0 0 3px #5b9f7b24; }
+.student-pass-link-form .auth-hint { margin: 0; }
+.ticket-history-actions { display: flex; align-items: center; gap: 10px; }
+.ticket-refresh-button { padding: 5px 9px; border: 1px solid #dfe5df; border-radius: 5px; color: #47634e; background: #fff; font: 600 9px 'Segoe UI',Arial,sans-serif; cursor: pointer; }
+.ticket-refresh-button:disabled { cursor: wait; opacity: .6; }
+.ticket-status-group { display: grid; gap: 7px; }
+.ticket-status-group h3 { display: flex; justify-content: space-between; margin: 0; color: #4d5f52; font-size: 11px; }
+.ticket-status-group h3 span { color: #7a867e; font-weight: 500; }
+.used-ticket-note { margin: 0; padding: 10px; border: 1px solid #e4e9e1; border-radius: 6px; color: #667269; background: #f4f6f1; font-size: 9px; line-height: 1.6; }
+.issued-passes { display: grid; gap: 10px; margin-top: 9px; padding-top: 12px; border-top: 1px solid #e5ece2; }
+.issued-passes .ticket-history-heading { padding-bottom: 8px; }
+.issued-passes .ticket-history-heading h3 { margin: 0; color: #2e4035; font: 700 14px 'Segoe UI','Nirmala UI',Arial,sans-serif; }
+.issued-pass-list { display: grid; gap: 9px; }
+.issued-pass-card { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 11px; border: 1px solid #e4e9e1; border-radius: 7px; background: #fff; }
+.issued-pass-details { display: grid; justify-items: start; gap: 5px; }
+.issued-pass-details h4 { margin: 1px 0; color: #34483a; font-size: 12px; }
+.issued-pass-details p,.issued-pass-details small { margin: 0; color: #77847a; font-size: 8px; line-height: 1.5; }
+.issued-pass-details>strong { color: #276a4a; font-size: 13px; }
+.ticket-status-active { border-color: #cce3d0; color: #246849; background: #f0f8f1; }
+.issued-pass-card .ticket-qr { width: 150px; }
+.issued-pass-card .ticket-qr img { width: 112px; }
+@media(max-width:640px) { .regular-pass-grid { grid-template-columns: 1fr; } .regular-pass-card { grid-template-columns: 1fr auto; align-items: center; } .regular-pass-card h3,.regular-pass-card p { grid-column: 1; } .regular-pass-card .button { grid-column: 2; grid-row: 1 / span 2; } }
+@media(max-width:560px) { .issued-pass-card { grid-template-columns: 1fr; } .issued-pass-card .ticket-qr { justify-self: center; } }
 .boarding-panel { display: grid; gap: 10px; margin: 22px 0; padding: 17px; border: 1px solid #e2e9df; border-radius: 9px; background: #fbfcf8; }
 .boarding-panel>.eyebrow { margin: 0; font-size: 8px; }
 .boarding-panel h2 { margin: 0; color: #2e4035; font-size: 20px; letter-spacing: -.04em; }
@@ -33,15 +76,15 @@
 .boarding-result-bus span,.boarding-result-route span,.boarding-stop>span { color: #8a958c; font-size: 7px; font-weight: 800; letter-spacing: .1em; }
 .boarding-result-bus strong { color: #334438; font-size: 13px; }
 .boarding-result-route { padding: 10px 0; border-block: 1px solid #e4ece1; }
-.boarding-result-route strong,.boarding-stop strong { color: #2f684a; font: 700 12px Manrope,sans-serif; line-height: 1.45; }
+.boarding-result-route strong,.boarding-stop strong { color: #2f684a; font: 700 12px 'Segoe UI','Nirmala UI',Arial,sans-serif; line-height: 1.45; }
 .boarding-result-route small,.boarding-stop small { color: #7d897f; font-size: 9px; line-height: 1.55; }
-.boarding-next-phase { margin: 0; color: #8a958c; font-size: 8px; line-height: 1.55; }
+.boarding-status-message { margin: 0; color: #8a958c; font-size: 8px; line-height: 1.55; }
 .boarding-no-trip { border-color: #e8e3d6; background: #faf8f1; }
 .boarding-no-trip p { margin: 0; color: #7d786b; font-size: 9px; line-height: 1.6; }
 .boarding-panel>.auth-message { margin: 0; }
 .fare-estimate-panel { display: grid; gap: 11px; margin-top: 5px; padding-top: 14px; border-top: 1px solid #e2e9df; }
 .fare-estimate-panel .eyebrow { margin: 0 0 3px; color: #728477; font-size: 8px; }
-.fare-estimate-panel h3 { margin: 0; color: #2e4035; font: 700 16px Manrope,sans-serif; letter-spacing: -.03em; }
+.fare-estimate-panel h3 { margin: 0; color: #2e4035; font: 700 16px 'Segoe UI','Nirmala UI',Arial,sans-serif; letter-spacing: -.03em; }
 .fare-estimate-description { margin: 5px 0 0; color: #7a867e; font-size: 9px; line-height: 1.55; }
 .fare-destination-field { display: grid; gap: 6px; color: #34443a; font-size: 9px; font-weight: 700; }
 .fare-destination-field select { width: 100%; min-height: 39px; padding: 0 9px; border: 1px solid #dfe5df; border-radius: 6px; color: #263a2f; background: #fff; font: 10px 'Segoe UI',Arial,sans-serif; }
@@ -56,7 +99,7 @@
 .fare-quote-heading { display: flex; align-items: end; justify-content: space-between; gap: 10px; }
 .fare-quote-heading>div { display: grid; gap: 3px; }
 .fare-quote-heading span { color: #728477; font-size: 7px; font-weight: 800; letter-spacing: .1em; }
-.fare-quote-heading strong { color: #276a4a; font: 700 22px Manrope,sans-serif; letter-spacing: -.04em; }
+.fare-quote-heading strong { color: #276a4a; font: 700 22px 'Segoe UI','Nirmala UI',Arial,sans-serif; letter-spacing: -.04em; }
 .fare-quote-heading small { color: #768378; font-size: 8px; text-align: right; }
 .fare-quote-journey { margin: 0; padding: 8px 0; border-block: 1px solid #e2ebe0; color: #35483a; font-size: 9px; font-weight: 700; line-height: 1.5; }
 .fare-quote-journey span { padding: 0 5px; color: #7c9681; }
@@ -71,7 +114,7 @@
 .ticket-history { display: grid; gap: 12px; margin: 20px 0; padding: 15px; border: 1px solid #e2e9df; border-radius: 9px; background: #fbfcf8; }
 .ticket-history-heading { display: flex; justify-content: space-between; align-items: end; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid #e5ece2; }
 .ticket-history-heading .eyebrow { margin: 0 0 3px; color: #728477; font-size: 8px; }
-.ticket-history-heading h2 { margin: 0; color: #2e4035; font: 700 18px Manrope,sans-serif; letter-spacing: -.03em; }
+.ticket-history-heading h2 { margin: 0; color: #2e4035; font: 700 18px 'Segoe UI','Nirmala UI',Arial,sans-serif; letter-spacing: -.03em; }
 .ticket-history-heading>span { color: #79867c; font-size: 8px; }
 .ticket-history-empty { margin: 0; color: #7c877e; font-size: 9px; line-height: 1.6; }
 .ticket-history-content { display: grid; gap: 12px; }
@@ -82,3 +125,4 @@
 .ticket-history-item strong { color: #2f684a; font-size: 9px; }
 .ticket-history-item small { overflow: hidden; color: #77847a; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .ticket-history-item>b { flex: 0 0 auto; color: #34483a; font-size: 9px; }
+.senior-verification-panel{display:grid;gap:10px;margin:14px 0;padding:15px;border:1px solid #e0e9df;border-radius:9px;background:#f7faf5}.senior-verification-panel h3{margin:0;color:#2e4738;font-size:15px}.senior-verification-panel>p{margin:0;color:#69766d;font-size:12px;line-height:1.5}.senior-verification-form{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.senior-verification-form label{display:grid;gap:6px;color:#34443a;font-size:11px;font-weight:700}.senior-verification-form input{min-height:40px;padding:0 10px;border:1px solid #dfe5df;border-radius:6px;color:#263a2f;background:#fff;font:12px 'Segoe UI','Nirmala UI',Arial,sans-serif}.senior-verification-form .button{min-height:40px}

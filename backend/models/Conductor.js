@@ -1,14 +1,23 @@
 import { pool } from '../config/database.js';
 
-export async function findConductorByEmail(email) {
+export async function findConductorByIdentifier(identifier) {
   const [rows] = await pool.execute(
-    `SELECT conductor_id, full_name, email, password_hash, is_active
+    `SELECT conductor_id, employee_number, full_name, email, password_hash, is_active
        FROM conductors
-      WHERE email = ?
+      WHERE employee_number = ? OR email = ?
       LIMIT 1`,
-    [email],
+    [identifier, identifier],
   );
   return rows[0] ?? null;
+}
+
+export async function createConductor({ employeeNumber, fullName, email, passwordHash }) {
+  const [result] = await pool.execute(
+    `INSERT INTO conductors (employee_number, full_name, email, password_hash, is_active)
+     VALUES (?, ?, ?, ?, TRUE)`,
+    [employeeNumber, fullName, email, passwordHash],
+  );
+  return Number(result.insertId);
 }
 
 export async function findConductorDashboard(conductorId) {

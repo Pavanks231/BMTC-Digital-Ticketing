@@ -5,9 +5,11 @@ import {
   Html5QrcodeSupportedFormats,
 } from 'html5-qrcode';
 import { parseStaticBusQrValue } from '../services/busQr.js';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import './BusQrScanner.css';
 
 export default function BusQrScanner({ onBusScanned }) {
+  const { t } = useLanguage();
   const readerId = `bus-qr-reader-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const scannerRef = useRef(null);
   const scanHandledRef = useRef(false);
@@ -45,7 +47,7 @@ export default function BusQrScanner({ onBusScanned }) {
     await disposeScanner(scanner);
 
     if (!registrationNumber) {
-      setCameraError('This QR code is not a recognized BMTC bus identifier. Scan the static code shown on the bus.');
+      setCameraError(t('This QR code is not a recognized BMTC bus identifier. Scan the static code shown on the bus.'));
       return;
     }
     setCameraError('');
@@ -75,9 +77,9 @@ export default function BusQrScanner({ onBusScanned }) {
     } catch (error) {
       await disposeScanner(scanner);
       const errorName = error?.name || '';
-      setCameraError(errorName === 'NotAllowedError'
+      setCameraError(t(errorName === 'NotAllowedError'
         ? 'Camera access was blocked. Allow camera access for this local site and try again.'
-        : 'Could not start the camera. Check that a camera is available and try again.');
+        : 'Could not start the camera. Check that a camera is available and try again.'));
     }
   }
 
@@ -92,18 +94,18 @@ export default function BusQrScanner({ onBusScanned }) {
       <div className="scanner-controls">
         {cameraState === 'stopped' ? (
           <button className="button button-primary scanner-button" type="button" onClick={startCamera}>
-            Start camera scan <span aria-hidden="true">▣</span>
+            {t('Start camera scan')} <span aria-hidden="true">▣</span>
           </button>
         ) : (
           <button className="button button-secondary scanner-button" type="button" onClick={stopCamera} disabled={cameraState === 'checking'}>
-            {cameraState === 'starting' ? 'Starting camera…' : cameraState === 'checking' ? 'Checking bus…' : 'Stop camera'}
+            {cameraState === 'starting' ? t('Starting camera…') : cameraState === 'checking' ? t('Checking bus…') : t('Stop camera')}
           </button>
         )}
         <span className="scanner-state" role="status">
-          {cameraState === 'scanning' ? 'Point the camera at the bus QR code.' : ''}
+          {cameraState === 'scanning' ? t('Point the camera at the bus QR code.') : ''}
         </span>
       </div>
-      {cameraError && <p className="auth-message error scanner-error" role="alert">{cameraError}</p>}
+      {cameraError && <p className="auth-message error scanner-error" role="alert">{t(cameraError)}</p>}
     </div>
   );
 }

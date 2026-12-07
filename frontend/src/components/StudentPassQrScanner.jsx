@@ -5,9 +5,11 @@ import {
   Html5QrcodeSupportedFormats,
 } from 'html5-qrcode';
 import { parseStudentPassQrValue } from '../services/studentPassQr.js';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import './BusQrScanner.css';
 
 export default function StudentPassQrScanner({ onPassScanned, disabled = false }) {
+  const { t } = useLanguage();
   const readerId = `student-pass-qr-reader-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const scannerRef = useRef(null);
   const scanHandledRef = useRef(false);
@@ -44,7 +46,7 @@ export default function StudentPassQrScanner({ onPassScanned, disabled = false }
     const publicId = parseStudentPassQrValue(decodedValue);
     await disposeScanner(scanner);
     if (!publicId) {
-      setCameraError('This is not a BMTC student pass QR. Ask the student to open their active pass.');
+      setCameraError(t('This is not a BMTC student pass QR. Ask the student to open their active pass.'));
       return;
     }
     setCameraError('');
@@ -71,9 +73,9 @@ export default function StudentPassQrScanner({ onPassScanned, disabled = false }
       if (!scanHandledRef.current) setCameraState('scanning');
     } catch (error) {
       await disposeScanner(scanner);
-      setCameraError(error?.name === 'NotAllowedError'
+      setCameraError(t(error?.name === 'NotAllowedError'
         ? 'Camera access was blocked. Allow camera access for this local site and try again.'
-        : 'Could not start the camera. Check that a camera is available and try again.');
+        : 'Could not start the camera. Check that a camera is available and try again.'));
     }
   }
 
@@ -87,18 +89,18 @@ export default function StudentPassQrScanner({ onPassScanned, disabled = false }
       <div className="scanner-controls">
         {cameraState === 'stopped' ? (
           <button className="button button-primary scanner-button" type="button" onClick={startCamera} disabled={disabled}>
-            Scan student pass QR <span aria-hidden="true">▣</span>
+            {t('Scan student pass QR')} <span aria-hidden="true">▣</span>
           </button>
         ) : (
           <button className="button button-secondary scanner-button" type="button" onClick={stopCamera} disabled={cameraState === 'checking'}>
-            {cameraState === 'starting' ? 'Starting camera…' : cameraState === 'checking' ? 'Checking pass…' : 'Stop camera'}
+            {cameraState === 'starting' ? t('Starting camera…') : cameraState === 'checking' ? t('Checking pass…') : t('Stop camera')}
           </button>
         )}
         <span className="scanner-state" role="status">
-          {cameraState === 'scanning' ? 'Point the camera at the student’s BMTC pass QR.' : ''}
+          {cameraState === 'scanning' ? t('Point the camera at the student’s BMTC pass QR.') : ''}
         </span>
       </div>
-      {cameraError && <p className="auth-message error scanner-error" role="alert">{cameraError}</p>}
+      {cameraError && <p className="auth-message error scanner-error" role="alert">{t(cameraError)}</p>}
     </div>
   );
 }

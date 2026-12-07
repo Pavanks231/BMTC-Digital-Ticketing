@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getTripChoices, startTrip, endTrip } from '../controllers/conductorTripController.js';
 import rateLimit from 'express-rate-limit';
 import {
   getConductorDashboard,
@@ -11,6 +12,10 @@ import { createAssistedStudentTicket } from '../controllers/ticketController.js'
 import {
   getConductorTicketVerificationHistory,
   verifyConductorTicket,
+  getConductorCommuterPassVerificationHistory,
+  verifyConductorCommuterPass,
+  getConductorStudentPassVerificationHistory,
+  verifyConductorStudentPass,
 } from '../controllers/ticketVerificationController.js';
 
 const router = Router();
@@ -25,9 +30,16 @@ const authLimiter = rateLimit({
 router.post('/auth/login', authLimiter, loginConductor);
 router.post('/auth/logout', logoutConductor);
 router.get('/dashboard', requireConductor, getConductorDashboard);
+router.get('/trip-options', requireConductor, getTripChoices);
+router.post('/trips', requireConductor, startTrip);
+router.post('/trips/:tripId/end', requireConductor, endTrip);
 router.patch('/trips/current-stop', requireConductor, updateCurrentStop);
 router.post('/tickets/verify', requireConductor, verifyConductorTicket);
 router.get('/tickets/verification-history', requireConductor, getConductorTicketVerificationHistory);
+router.post('/passes/verify', requireConductor, verifyConductorCommuterPass);
+router.get('/passes/verification-history', requireConductor, getConductorCommuterPassVerificationHistory);
+router.post('/student-passes/verify', requireConductor, verifyConductorStudentPass);
+router.get('/student-passes/verification-history', requireConductor, getConductorStudentPassVerificationHistory);
 router.post('/tickets/assisted', requireConductor, createAssistedStudentTicket);
 
 export default router;
