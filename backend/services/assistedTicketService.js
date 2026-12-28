@@ -30,9 +30,9 @@ export async function issueAssistedStudentTicket(
     if (!studentPass?.isValid) {
       throw new FareQuoteError('This student pass could not be verified or has expired.', 422);
     }
-    if (!studentPass.routeCode || studentPass.routeCode !== activeTrip.routeCode
+    if (!studentPass.annualPass && (!studentPass.routeCode || studentPass.routeCode !== activeTrip.routeCode
       || (studentPass.routeDirectionId !== undefined
-        && studentPass.routeDirectionId !== activeTrip.routeDirectionId)) {
+        && studentPass.routeDirectionId !== activeTrip.routeDirectionId))) {
       const passRoute = studentPass.routeCode
         ? `${studentPass.routeCode}${studentPass.routeName ? ` (${studentPass.routeName})` : ''}${studentPass.direction ? `, ${studentPass.direction}` : ''}`
         : 'a different or unassigned route';
@@ -41,7 +41,7 @@ export async function issueAssistedStudentTicket(
         422,
       );
     }
-    if (studentPass.boardingStopSequence !== undefined
+    if (!studentPass.annualPass && studentPass.boardingStopSequence !== undefined
       && activeTrip.currentStopSequence !== studentPass.boardingStopSequence) {
       throw new FareQuoteError(
         `Wrong starting point. This student pass must be used from ${studentPass.startingPoint}.`,
@@ -84,3 +84,4 @@ export async function issueAssistedStudentTicket(
     connection.release();
   }
 }
+

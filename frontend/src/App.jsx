@@ -1,7 +1,11 @@
-import { lazy, Suspense } from 'react';
+import { StudentApplicationReview } from './pages/StudentApplication.jsx';
+import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import AppHeader from './components/AppHeader.jsx';
-import AppFooter from './components/AppFooter.jsx';
+import SiteFooter from './components/SiteFooter.jsx';
+import {pageInfo} from './site.mjs';
+import './release.css';
+const PolicyPage = lazy(() => import('./pages/PolicyPage.jsx'));
 import { LanguageProvider, useLanguage } from './context/LanguageContext.jsx';
 
 const AuthGatewayPage = lazy(() => import('./pages/AuthGatewayPage.jsx'));
@@ -19,7 +23,11 @@ function PageLoading() {
 
 export default function App() {
   const location = useLocation();
-  const isGateway = location.pathname === '/';
+  const { title, description, found } = pageInfo(location.pathname);
+  useEffect(() => {
+    document.title = title;
+    document.querySelector('meta[name="description"]').content = description;
+  }, [title, description]);
 
   return (
     <LanguageProvider>
@@ -27,19 +35,23 @@ export default function App() {
         <AppHeader />
         <main>
           <Suspense fallback={<PageLoading />}>
-            <Routes>
+            {found ? <Routes>
+              <Route path="/privacy" element={<PolicyPage />} />
+              <Route path="/terms" element={<PolicyPage isTerms />} />
               <Route path="/" element={<AuthGatewayPage />} />
               <Route path="/passenger/*" element={<PassengerPage />} />
               <Route path="/conductor/*" element={<ConductorPage />} />
               <Route path="/routes" element={<TransitPage />} />
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/admin/student-applications" element={<StudentApplicationReview />} />
               <Route path="/admin/bus-qrs" element={<AdminBusQrsPage />} />
               <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+            </Routes> : <NotFoundPage />}
           </Suspense>
         </main>
-        {!isGateway && <AppFooter />}
+        <SiteFooter />
       </div>
     </LanguageProvider>
   );
 }
+

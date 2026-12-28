@@ -45,6 +45,7 @@ export function calculateFare({
   passengerCounts,
   ratesByStage,
   studentPassVerifiedCount = 0,
+  shaktiVerified = false,
   stopIntervalsPerStage = 3,
   distancePerStageKm = 2,
   measuredDistanceKm = null,
@@ -73,6 +74,11 @@ export function calculateFare({
   const lineItems = passengerCounts.map(({ category, count }) => {
     if (!Number.isInteger(count) || count < 1 || count > 50) {
       throw new RangeError('Each passenger count must be an integer from 1 to 50.');
+    }
+
+    if (category === 'shakti') {
+      if (!shaktiVerified || count !== 1) throw new RangeError('Shakti verification is required for one passenger.');
+      return { category, count, farePerPassenger: 0, subtotal: 0 };
     }
 
     if (category === 'student') {

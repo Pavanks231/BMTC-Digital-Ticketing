@@ -1,0 +1,162 @@
+:root {
+  --navy: #142948;
+  --navy-dark: #0b1c34;
+  --orange: #f78934;
+  --orange-soft: #ffe6ce;
+  --cream: #f4e8d6;
+  --ink: #18283d;
+  --muted: #55616d;
+  --line: #ded3c3;
+  --page: #faf2e6;
+  --surface: #fffaf3;
+  --green: var(--navy);
+  --green-dark: var(--navy-dark);
+  color: var(--ink);
+  background: var(--page);
+}
+
+::selection { background: #ffd5ac; color: var(--navy-dark); }
+
+.site-header {
+  background: var(--page);
+  border-bottom: 1px solid #edb583;
+  box-shadow: none;
+}
+
+.site-header .header-inner {
+  width: min(94%, 1640px);
+  height: clamp(68px, 7.8vw, 114px);
+}
+
+.site-header .bmtc-logo {
+  width: clamp(40px, 4.5vw, 66px);
+  height: auto;
+  object-fit: contain;
+}
+
+.site-header .brand-copy strong, .site-header .brand-copy span {
+  font-size: clamp(18px, 2vw, 30px);
+  color: var(--navy);
+}
+
+.site-header .header-language {
+  border: 1px solid var(--orange);
+  border-radius: 50px;
+  padding-inline: clamp(12px, 1.7vw, 24px);
+  background: var(--orange-soft);
+  color: var(--navy);
+  font-size: clamp(13px, 1.3vw, 19px);
+}
+
+.site-header .header-language .selected { color: var(--navy-dark); }
+.site-header .language-divider { color: #8c451b; }
+.site-header .header-language:hover { background: #ffd4ab; }
+
+#root .button-primary,
+#root .passenger-hub-card.featured,
+#root .conductor-hub-card.featured,
+#root .conductor-page .trip-summary {
+  color: white;
+  background: var(--navy);
+  border-color: var(--navy);
+  box-shadow: 0 6px 18px #0b1c3416;
+}
+
+#root .button-primary:hover, #root .featured:hover { background: var(--navy-dark); }
+#root .featured small, #root .featured .hub-card-index,
+#root .conductor-page .trip-summary :is(.eyebrow, small, .trip-code, .trip-route-title span, .current-stop-panel span) {
+  color: #ffe6ce;
+}
+
+#root .passenger-active-banner {
+  background: var(--orange-soft);
+  border-color: #edb583;
+}
+
+#root .passenger-active-banner :is(p, strong), #root .admin-create-card h2,
+#root .hub-card-arrow, #root .hub-card-index, #root .back-link {
+  color: var(--navy);
+}
+
+#root .featured .hub-card-arrow { color: white; }
+
+@media (max-width: 650px) {
+  .site-header .header-inner { width: calc(100% - 28px); min-height: 64px; height: auto; }
+  .site-header .header-inner:not(:has(.main-nav)) { display: flex; gap: 8px; }
+  .site-header .brand { gap: 8px; }
+  .site-header .brand-copy { flex-wrap: wrap; gap: 0 4px; }
+  .site-header .brand-copy strong, .site-header .brand-copy span { font-size: 15px; }
+  .site-header .header-language { padding-inline: 9px; }
+}
+
+/* Keep the existing Latin typeface for bus numbers and mixed-language labels. */
+@font-face {
+  font-family: 'BMTC Kannada';
+  src: url('@fontsource-variable/noto-sans-kannada/files/noto-sans-kannada-kannada-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0C80-0CFF, U+200C-200D;
+}
+
+html[lang="kn"] body,
+html[lang="kn"] body * {
+  font-family: 'BMTC Kannada', Inter, 'Segoe UI', 'Nirmala UI', Arial, sans-serif;
+  letter-spacing: normal;
+}
+
+html[lang="kn"] :is(h1, h2, h3, label, button, .button) {
+  line-height: 1.5;
+}
+
+/* Motion stays on the indicator and button backgrounds, never the label. */
+.app-page-loading::before, .morph-loading::before {
+  content: "";
+  display: inline-block;
+  width: 1.15rem;
+  height: 1.15rem;
+  background: var(--navy);
+  border-radius: 30%;
+  vertical-align: middle;
+  margin-inline-end: .75rem;
+}
+.app-page-loading::before { margin: 0 auto 16px; width: 30px; height: 30px; }
+@keyframes ticket-morph {
+  0%,100% { border-radius: 25%; transform: rotate(0); }
+  38% { border-radius: 60% 40% 60% 40%; transform: rotate(90deg); background: #bb5016; }
+  70% { border-radius: 50%; transform: rotate(180deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes menu-expand {
+  from { transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-page-loading::before, .morph-loading::before { animation: ticket-morph 1.45s ease-in-out infinite; }
+  .portal-tools details[open] nav { animation: menu-expand .18s ease-out; }
+  #root :is(.gateway-submit, .button-primary):enabled,
+  #root a.button-primary {
+    background-image: radial-gradient(ellipse at bottom, #27466a 0 69%, transparent 70%);
+    background-size: 160% 0%;
+    background-repeat: no-repeat;
+    background-position: center bottom;
+    transition: background-size .38s ease-out;
+  }
+  #root :is(.gateway-submit, .button-primary):is(:enabled,a):is(:hover,:focus-visible,:active) {
+    background-size: 160% 170%;
+  }
+  #root :is(.passenger-hub-card, .conductor-hub-card, .profile-pill) {
+    position: relative;
+    isolation: isolate;
+  }
+  #root :is(.passenger-hub-card, .conductor-hub-card, .profile-pill)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+    background: radial-gradient(circle at 90% 45%, #f7893440, transparent 52%);
+    opacity: 0;
+    transition: opacity .22s ease;
+  }
+  #root :is(.passenger-hub-card, .conductor-hub-card, .profile-pill):is(:hover,:focus-visible,:active)::after { opacity: 1; }
+}

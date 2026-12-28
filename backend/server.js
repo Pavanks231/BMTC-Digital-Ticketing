@@ -1,3 +1,5 @@
+import concessionEvidence from './routes/concessionEvidence.js';
+import studentApplications from './routes/studentApplications.js';
 import 'dotenv/config';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -61,7 +63,7 @@ app.use(cors({
   credentials: true,
 }));
 app.use('/api', requireTrustedOrigin(allowedOrigins));
-app.use(express.json({ limit: '16kb' }));
+app.use((req, res, next) => req.method === 'POST' && ['/api/student-applications', '/api/passes/concession-evidence'].includes(req.path) ? next() : express.json({ limit: '16kb' })(req, res, next));
 app.use(cookieParser());
 
 app.get('/api/health', (req, res) => {
@@ -78,6 +80,8 @@ app.use('/api/tickets', ticketRoutes);
 app.use('/api/student-passes', studentPassRoutes);
 app.use('/api/passes', passRoutes);
 app.use('/api/admin', adminRoutes);
+app.use(studentApplications);
+app.use(concessionEvidence);
 app.use('/api/payments', paymentRoutes);
 
 if (existsSync(frontendIndex)) {
@@ -114,3 +118,5 @@ async function stopServer() {
 
 process.on('SIGINT', stopServer);
 process.on('SIGTERM', stopServer);
+
+

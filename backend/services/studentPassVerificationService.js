@@ -1,3 +1,4 @@
+import { findPassCoverage } from './studentPassCoverage.js';
 import { pool } from '../config/database.js';
 import {
   findStudentPassForVerification,
@@ -32,6 +33,13 @@ export function determineStudentPassResult(activeTrip, pass, today = indiaToday(
     || pass.routeDirectionId === null || !pass.startingPoint) return 'not_valid';
   if (today < pass.validFrom) return 'not_yet_valid';
   if (today > pass.validUntil) return 'expired';
+  if (pass.legs && activeTrip.stopIds) {
+    const index = activeTrip.stopSequences.indexOf(activeTrip.currentStopSequence);
+    if (index < 0) return 'no_current_stop';
+    const canBoard = activeTrip.stopIds.some((_, destination) =>
+      destination > index && findPassCoverage(pass.legs, activeTrip.stopIds, index, destination));
+    return canBoard ? 'accepted' : 'wrong_starting_point';
+  }
   if (pass.routeCode !== activeTrip.routeCode
     || pass.routeDirectionId !== activeTrip.routeDirectionId) return 'wrong_route';
   if (activeTrip.currentStopSequence === null || !activeTrip.currentStop) return 'no_current_stop';
@@ -49,6 +57,14 @@ export async function verifyStudentPassForConductor(conductorId, publicId, depen
     await connection.beginTransaction();
     const activeTrip = await findActiveTrip(connection, conductorId);
     const pass = await loadPass(connection, publicId);
+    if (pass?.legs && activeTrip) {
+      const [stops] = await connection.execute(
+        'SELECT stop_id, sequence_number FROM route_stops WHERE route_direction_id=? ORDER BY sequence_number',
+        [activeTrip.routeDirectionId],
+      );
+      activeTrip.stopIds = stops.map(stop => Number(stop.stop_id));
+      activeTrip.stopSequences = stops.map(stop => Number(stop.sequence_number));
+    }
     const result = determineStudentPassResult(activeTrip, pass);
     await saveVerification(connection, {
       publicId,
@@ -89,3 +105,4 @@ export async function verifyStudentPassForConductor(conductorId, publicId, depen
 }
 
 export { RESULT_MESSAGES as STUDENT_PASS_RESULT_MESSAGES };
+

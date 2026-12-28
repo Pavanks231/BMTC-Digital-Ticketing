@@ -1,0 +1,5 @@
+project_id = "bmtc-digital-ticketing"
+
+[functions.bmtc]
+# Cloudflare authenticates the proxy request. Passenger sessions use cookies.
+verify_jwt = false

@@ -6,10 +6,11 @@ export async function findStudentPassForVerification(connection, publicId) {
             sp.route_direction_id, sp.boarding_stop_sequence, sp.status,
             DATE_FORMAT(sp.valid_from, '%Y-%m-%d') AS valid_from,
             DATE_FORMAT(sp.valid_until, '%Y-%m-%d') AS valid_until,
-            p.is_active AS passenger_is_active,
+            p.is_active AS passenger_is_active, a.legs,
             r.route_name, rd.direction_name, start_stop.stop_name AS starting_point
        FROM student_passes sp
        JOIN passengers p ON p.passenger_id = sp.passenger_id
+       LEFT JOIN student_pass_applications a ON a.pass_id = sp.student_pass_id
        LEFT JOIN routes r ON r.route_code = sp.route_code
        LEFT JOIN route_directions rd ON rd.route_direction_id = sp.route_direction_id
        LEFT JOIN route_stops start_rs
@@ -24,6 +25,7 @@ export async function findStudentPassForVerification(connection, publicId) {
   const row = rows[0];
   if (!row) return null;
   return {
+    legs: row.legs ? (typeof row.legs === 'string' ? JSON.parse(row.legs) : row.legs).map(leg => leg.stops.map(stop => stop.id)) : null,
     id: Number(row.student_pass_id),
     publicId: row.pass_public_id,
     routeCode: row.route_code,
@@ -92,3 +94,4 @@ export async function listConductorStudentPassVerifications(conductorId) {
     expectedStop: row.expected_stop,
   }));
 }
+

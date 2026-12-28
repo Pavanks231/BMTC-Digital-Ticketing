@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS buses (
 CREATE TABLE IF NOT EXISTS routes (
   route_code VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   route_name VARCHAR(100) NOT NULL,
+  shakti_eligible BOOLEAN NOT NULL DEFAULT FALSE,
   area_scope ENUM('city', 'extended') NOT NULL DEFAULT 'city',
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   source_name VARCHAR(100) NOT NULL DEFAULT 'provided_workbook',
@@ -389,9 +390,36 @@ CREATE TABLE IF NOT EXISTS payment_orders (
     FOREIGN KEY (ticket_public_id) REFERENCES tickets (public_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS passenger_concessions (
+  passenger_id BIGINT UNSIGNED NOT NULL,
+  concession ENUM('senior_citizen','shakti') NOT NULL,
+  verified_until DATE NOT NULL,
+  PRIMARY KEY (passenger_id, concession),
+  FOREIGN KEY (passenger_id) REFERENCES passengers(passenger_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS concession_requests (
+  request_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  passenger_id BIGINT UNSIGNED NOT NULL,
+  concession ENUM('senior_citizen','shakti') NOT NULL,
+  demo_reference VARCHAR(64) NOT NULL,
+  date_of_birth DATE NULL,
+  status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reviewed_at TIMESTAMP NULL,
+  KEY idx_concession_requests_status (status, created_at),
+  FOREIGN KEY (passenger_id) REFERENCES passengers(passenger_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS demo_identity_claims (
+  demo_reference VARCHAR(64) NOT NULL PRIMARY KEY,
+  passenger_id BIGINT UNSIGNED NOT NULL,
+  FOREIGN KEY (passenger_id) REFERENCES passengers(passenger_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS ticket_passenger_counts (
   ticket_id BIGINT UNSIGNED NOT NULL,
-  category ENUM('general', 'child', 'senior_citizen', 'student') NOT NULL,
+  category ENUM('general', 'child', 'senior_citizen', 'student', 'shakti') NOT NULL,
   passenger_count SMALLINT UNSIGNED NOT NULL,
   verified_pass_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   subtotal DECIMAL(8,2) NOT NULL,
@@ -471,3 +499,29 @@ CREATE TABLE IF NOT EXISTS student_pass_verifications (
     FOREIGN KEY (trip_id) REFERENCES trips (trip_id)
     ON DELETE SET NULL
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS student_pass_applications (
+  application_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  passenger_id BIGINT UNSIGNED NOT NULL,
+  application_year SMALLINT UNSIGNED NOT NULL,
+  institution_name VARCHAR(150) NOT NULL,
+  legs JSON NOT NULL,
+  student_id_image MEDIUMBLOB NULL,
+  aadhaar_image MEDIUMBLOB NULL,
+  college_document_image MEDIUMBLOB NULL,
+  status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+  pass_id BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_student_application_year (passenger_id, application_year),
+  FOREIGN KEY (passenger_id) REFERENCES passengers(passenger_id) ON DELETE CASCADE,
+  FOREIGN KEY (pass_id) REFERENCES student_passes(student_pass_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS concession_evidence (
+  request_id BIGINT UNSIGNED PRIMARY KEY,
+  evidence_name VARCHAR(100) NOT NULL,
+  document_image MEDIUMBLOB NOT NULL,
+  selfie_image MEDIUMBLOB NULL,
+  FOREIGN KEY (request_id) REFERENCES concession_requests(request_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+

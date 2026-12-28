@@ -77,14 +77,8 @@ export async function registerPassenger(req, res, next) {
   if (value.password !== value.confirmPassword) {
     return res.status(400).json({ message: 'Passwords do not match.' });
   }
-  if (!value.mobileNumber) {
-    return res.status(400).json({ message: 'Enter a valid 10-digit Indian mobile number.' });
-  }
   if (!isValidContactVerificationToken(value.emailVerificationToken, 'email', value.email)) {
     return res.status(400).json({ message: 'Verify this email address with its one-time code before creating the account.' });
-  }
-  if (!isValidContactVerificationToken(value.mobileVerificationToken, 'mobile', value.mobileNumber)) {
-    return res.status(400).json({ message: 'Verify this mobile number with its one-time code before creating the account.' });
   }
 
   try {
@@ -134,19 +128,24 @@ export async function loginPassenger(req, res, next) {
 export async function requestPassengerOtp(req, res, next) {
   const { value, errors } = normalizeOtpRequest(req.body);
   if (errors.length) return res.status(400).json({ message: errors[0], errors });
+  if (value.identifierType !== 'email') return res.status(400).json({ message: 'Use your verified email address to receive a code.' });
   try {
-    assertOtpDeliveryReady(value.identifierType);
     const passenger = value.identifierType === 'email'
       ? await findPassengerByEmail(value.identifierValue)
       : await findPassengerByMobile(value.identifierValue);
-    const response = { message: 'If an active passenger account uses that email or mobile number, a code will be sent or shown in demo mode.' };
-    if (passenger?.is_active) {
-      const delivery = await createAndDeliverOtp({
-        identifierType: value.identifierType,
-        identifierValue: value.identifierValue,
+    if (!passenger?.is_active) {
+      return res.status(404).json({
+        message: 'No passenger account was found for that email or mobile number. Sign up first, then sign in.',
       });
-      if (delivery.demoCode) response.demoCode = delivery.demoCode;
     }
+
+    assertOtpDeliveryReady(value.identifierType);
+    const delivery = await createAndDeliverOtp({
+      identifierType: value.identifierType,
+      identifierValue: value.identifierValue,
+    });
+    const response = { message: 'Sign-in code sent.' };
+    if (delivery.demoCode) response.demoCode = delivery.demoCode;
     return res.status(202).json(response);
   } catch (error) {
     if (handleOtpDeliveryError(error, res)) return;
@@ -157,6 +156,7 @@ export async function requestPassengerOtp(req, res, next) {
 export async function loginPassengerWithOtp(req, res, next) {
   const { value, errors } = normalizeOtpVerification(req.body);
   if (errors.length) return res.status(400).json({ message: errors[0], errors });
+  if (value.identifierType !== 'email') return res.status(400).json({ message: 'Use your verified email address to receive a code.' });
   try {
     const passenger = value.identifierType === 'email'
       ? await findPassengerByEmail(value.identifierValue)
@@ -183,6 +183,7 @@ export async function loginPassengerWithOtp(req, res, next) {
 }
 
 export async function requestRegistrationOtp(req, res, next) {
+  if (req.body?.website) return res.status(400).json({ message: 'Invalid registration request.' });
   const { value, errors } = normalizeRegistrationOtpRequest(req.body);
   if (errors.length) return res.status(400).json({ message: errors[0], errors });
   try {
@@ -243,6 +244,7 @@ export async function verifyRegistrationOtp(req, res, next) {
 export async function requestPassengerPasswordReset(req, res, next) {
   const { value, errors } = normalizeOtpRequest(req.body);
   if (errors.length) return res.status(400).json({ message: errors[0], errors });
+  if (value.identifierType !== 'email') return res.status(400).json({ message: 'Use your verified email address to receive a code.' });
   try {
     assertOtpDeliveryReady(value.identifierType);
     const passenger = value.identifierType === 'email'
@@ -267,6 +269,7 @@ export async function requestPassengerPasswordReset(req, res, next) {
 export async function confirmPassengerPasswordReset(req, res, next) {
   const { value, errors } = normalizePasswordReset(req.body);
   if (errors.length) return res.status(400).json({ message: errors[0], errors });
+  if (value.identifierType !== 'email') return res.status(400).json({ message: 'Use your verified email address to receive a code.' });
   try {
     const passenger = value.identifierType === 'email'
       ? await findPassengerByEmail(value.identifierValue)

@@ -1,3 +1,5 @@
+import { ScanQrCode } from 'lucide-react';
+import { PortalMenu, Profile } from '../components/PortalTools.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext.jsx';
@@ -110,6 +112,7 @@ export default function ConductorPage() {
     setMessageType('error');
     try {
       const { data } = await api.patch('/conductor/trips/current-stop', {
+        tripId: dashboard.trip.id,
         sequenceNumber: Number(selectedStopSequence),
       });
       setDashboard(data.dashboard);
@@ -135,7 +138,7 @@ export default function ConductorPage() {
     setScanError('');
     try {
       const { data } = await api.post(endpoints[kind], { publicId });
-      setScanResult({ kind, verification: data.verification });
+      setScanResult({ kind, publicId, verification: data.verification });
       const historyEndpoints = {
         ticket: ['/conductor/tickets/verification-history', setVerificationHistory, setVerificationHistoryError],
         commuter_pass: ['/conductor/passes/verification-history', setCommuterPassHistory, setCommuterPassHistoryError],
@@ -156,16 +159,13 @@ export default function ConductorPage() {
     }
   }
 
-  async function handleAssistedQrScanned({ kind, publicId }) {
+  function openAssistedTicket() {
+    if (scanResult?.kind !== 'student_pass' || !scanResult.verification.accepted) return;
+    setAssistedPassId(scanResult.publicId);
+    setAssistedDestination('');
     setAssistedMessage('');
     setAssistedError('');
-    if (kind !== 'student_pass') {
-      setAssistedError(t('Assisted student ticketing requires a student pass QR.'));
-      return;
-    }
-    setAssistedPassId(publicId);
-    setAssistedDestination('');
-    setAssistedMessage(t('Student pass QR captured. Choose a destination stop.'));
+    navigate('/conductor/assisted');
   }
 
   async function handleAssistedTicket(event) {
@@ -216,20 +216,24 @@ export default function ConductorPage() {
     student_pass: 'Student pass',
   }[kind] || 'Pass');
 
+  if (!checkingSession && dashboard && conductorSection === 'profile') {
+    return <Profile role="conductor" account={dashboard.conductor} trip={dashboard.trip} signOut={handleSignOut} />;
+  }
   if (!checkingSession && !dashboard) return <Navigate to="/" replace />;
 
   return (
     <section className="portal-page page-width conductor-page">
-      {conductorSection !== 'home' && <Link className="back-link" to="/conductor">← {t('Back to dashboard')}</Link>}
+      {!['home', 'scan'].includes(conductorSection) && <Link className="back-link" to="/conductor">← {t('Back to dashboard')}</Link>}
 
       {checkingSession ? (
         <div className="portal-card auth-card" role="status">
           <p className="eyebrow">{t('CONDUCTOR PORTAL')}</p>
-          <p className="portal-description">{t('Checking your sign-in…')}</p>
+          <p className="portal-description morph-loading">{t('Checking your sign-in…')}</p>
         </div>
       ) : dashboard ? (
-        <section className="conductor-dashboard" aria-labelledby="dashboard-title">
-          <div className="dashboard-heading">
+        <section className="conductor-dashboard" aria-label={conductorSection === 'scan' ? t('Ticket and pass scanner') : undefined} aria-labelledby={conductorSection === 'scan' ? undefined : 'dashboard-title'}>
+            <PortalMenu role="conductor" />
+          {conductorSection !== 'scan' && <div className="dashboard-heading">
             <div>
               <p className="eyebrow">{t('CONDUCTOR PORTAL')}</p>
               <h1 id="dashboard-title">{conductorSection === 'home' ? t('Welcome, {name}.', { name: dashboard.conductor.fullName.split(' ')[0] }) : t({ route: 'Route and direction', stops: 'Update current stop', scan: 'Ticket and pass scanner', assisted: 'Assisted student ticket', history: 'Verification history' }[conductorSection] || 'Conductor services')}</h1>
@@ -238,7 +242,7 @@ export default function ConductorPage() {
                 : t('Active trip: {bus} · Route {route} {direction}', { bus: dashboard.trip?.busRegistrationNumber || t('No bus assigned'), route: dashboard.trip?.routeCode || '—', direction: t(dashboard.trip?.direction || '') })}</p>
             </div>
             <button className="button button-secondary dashboard-signout" type="button" onClick={handleSignOut}>{t('Sign out')}</button>
-          </div>
+          </div>}
 
           {message && <p className={`auth-message ${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>{t(message)}</p>}
 
@@ -306,21 +310,17 @@ export default function ConductorPage() {
             <nav className="conductor-hub-grid" aria-label={t('Conductor tools')}>
               <Link className="conductor-hub-card" to="/conductor/route"><span className="hub-card-index">01</span><span><strong>{t('Choose your bus and route')}</strong><small>{t('Review your active route, direction, and ordered stops.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
               <Link className="conductor-hub-card" to="/conductor/stops"><span className="hub-card-index">02</span><span><strong>{t('Update current stop')}</strong><small>{t('Set the boarding point passengers see after scanning the bus QR.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
-              <Link className="conductor-hub-card featured" to="/conductor/scan"><span className="hub-card-index">03</span><span><strong>{t('Unified QR scanner')}</strong><small>{t('Verify passenger tickets, commuter passes, and student passes.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
-              <Link className="conductor-hub-card" to="/conductor/assisted"><span className="hub-card-index">04</span><span><strong>{t('Assisted student ticket')}</strong><small>{t('Issue an individual ticket for a student with a valid pass.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
-              <Link className="conductor-hub-card" to="/conductor/history"><span className="hub-card-index">05</span><span><strong>{t('Verification history')}</strong><small>{t('Review recent ticket and pass checks.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
+              <Link className="conductor-hub-card" to="/conductor/scan"><span className="hub-card-index">03</span><span><strong>{t('Unified QR scanner')}</strong><small>{t('Verify passenger tickets, commuter passes, and student passes.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
+              <Link className="conductor-hub-card" to="/conductor/history"><span className="hub-card-index">04</span><span><strong>{t('Verification history')}</strong><small>{t('Review recent ticket and pass checks.')}</small></span><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
             </nav>
           )}
 
-          {(conductorSection === 'scan' || conductorSection === 'history') && <section className="ticket-verification-panel" aria-labelledby="ticket-verification-title">
-            <div className="ticket-verification-heading">
-              <div>
-                <p className="eyebrow">{t('TICKET & PASS CHECK')}</p>
-                <h2 id="ticket-verification-title">{t(conductorSection === 'scan' ? 'Scan ticket or pass' : 'Recent verification history')}</h2>
-                {conductorSection === 'scan' && <p className="portal-description">{t('Use this one scanner for passenger tickets, commuter passes, and student passes. Student passes are checked against the pass route and assigned starting point; no destination is needed.')}</p>}
-              </div>
-              {dashboard.trip && <span className="verification-trip-badge">{dashboard.trip.busRegistrationNumber} · {dashboard.trip.code}</span>}
-            </div>
+          {(conductorSection === 'scan' || conductorSection === 'history') && <section className={conductorSection === 'scan' ? 'scan-entry' : 'ticket-verification-panel'} aria-labelledby="ticket-verification-title">
+            {conductorSection === 'scan' ? <header className="scan-entry-heading">
+              <span className="scan-entry-icon"><ScanQrCode size={30} aria-hidden="true"/></span>
+              <h1 id="ticket-verification-title">{t('Scan ticket or pass')}</h1>
+              {dashboard.trip && <p>{t('Point your camera at the passenger’s QR code.')}</p>}
+            </header> : <h2 id="ticket-verification-title">{t('Recent verification history')}</h2>}
             {conductorSection === 'scan' && (dashboard.trip ? (
               <Suspense fallback={<p className="auth-hint">{t('Preparing QR scanner…')}</p>}>
                 <ConductorQrScanner onQrScanned={handleQrScanned} disabled={scanningQr} />
@@ -370,10 +370,14 @@ export default function ConductorPage() {
                       <p><b>{t('Validity')}</b> {verification.pass.validFrom} to {verification.pass.validUntil}</p>
                     </div>
                   )}
+                  {kind === 'student_pass' && verification.accepted && <button type="button"
+                    className="button button-secondary" onClick={openAssistedTicket}>
+                    {t('Issue student ticket')}
+                  </button>}
                 </article>
               );
             })()}
-            <div className="verification-history">
+            {conductorSection === 'history' && <div className="verification-history">
               <div className="verification-history-heading">
                 <div><p className="eyebrow">{t('AUDIT LOG')}</p><h3>{t('Recent ticket and pass scans')}</h3></div>
                 <span>{recentScans.length} {t('recent')}</span>
@@ -393,20 +397,20 @@ export default function ConductorPage() {
                   ))}
                 </ul>
               )}
-            </div>
+            </div>}
           </section>}
 
           {conductorSection === 'assisted' && (
             <section className="assisted-ticket-panel" aria-labelledby="assisted-ticket-title">
               <div className="ticket-verification-heading">
-                <div><p className="eyebrow">{t('STUDENT ASSISTANCE')}</p><h2 id="assisted-ticket-title">{t('Issue an individual student ticket')}</h2><p className="portal-description">{t('Scan the student pass, choose the passenger’s destination, and issue a ticket under this active trip.')}</p></div>
+                <div><p className="eyebrow">{t('STUDENT ASSISTANCE')}</p><h2 id="assisted-ticket-title">{t('Issue an individual student ticket')}</h2><p className="portal-description">{t('Choose a destination after verifying the student pass in the unified scanner.')}</p></div>
                 {dashboard.trip && <span className="verification-trip-badge">{dashboard.trip.busRegistrationNumber} · {dashboard.trip.routeCode}</span>}
               </div>
               {dashboard.trip ? (
                 <>
-                  <Suspense fallback={<p className="auth-hint">{t('Preparing QR scanner…')}</p>}>
-                    <ConductorQrScanner onQrScanned={handleAssistedQrScanned} disabled={assistedBusy || Boolean(assistedPassId)} />
-                  </Suspense>
+                  {!assistedPassId && !assistedMessage && <Link className="button button-primary" to="/conductor/scan">
+                    {t('Open unified QR scanner')}
+                  </Link>}
                   {assistedPassId && <form className="assisted-ticket-form" onSubmit={handleAssistedTicket}>
                     <p className="auth-message success" role="status">{t('Student pass QR captured. Choose a destination stop.')}</p>
                     <label htmlFor="assisted-destination">{t('Destination stop')}
@@ -416,7 +420,7 @@ export default function ConductorPage() {
                       </select>
                     </label>
                     <button className="button button-primary" type="submit" disabled={assistedBusy || !assistedDestination}>{assistedBusy ? t('Issuing ticket…') : t('Issue student ticket')}</button>
-                    <button className="button button-secondary" type="button" onClick={() => { setAssistedPassId(''); setAssistedDestination(''); setAssistedMessage(''); }}> {t('Scan another pass')} </button>
+                    <button className="button button-secondary" type="button" onClick={() => { setAssistedPassId(''); setAssistedDestination(''); setAssistedMessage(''); navigate('/conductor/scan'); }}> {t('Scan another pass')} </button>
                   </form>}
                 </>
               ) : <p className="verification-no-trip">{t('An active trip is required before an assisted ticket can be issued.')}</p>}
@@ -476,3 +480,5 @@ export default function ConductorPage() {
     </section>
   );
 }
+
+

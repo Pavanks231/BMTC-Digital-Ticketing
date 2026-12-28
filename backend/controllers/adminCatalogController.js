@@ -27,7 +27,8 @@ export function validateNewRoute(body = {}) {
   if (!routeName || routeName.length > 100 || /[\u0000-\u001f]/.test(routeName)) errors.push('Enter a route name up to 100 characters.');
   if (stops.length < 2 || stops.length > 200 || stops.some(stop => !stop || stop.length > 255 || /[\u0000-\u001f]/.test(stop))) errors.push('Enter 2 to 200 stops, one per line.');
   if (!['city', 'extended'].includes(body.areaScope)) errors.push('Choose a route area.');
-  return { value: { ...value, routeName, stops, areaScope: body.areaScope }, errors };
+  if (body.shaktiEligible !== undefined && typeof body.shaktiEligible !== 'boolean') errors.push('Invalid Shakti route eligibility.');
+  return { value: { ...value, routeName, stops, areaScope: body.areaScope, shaktiEligible: body.shaktiEligible === true }, errors };
 }
 
 export async function addRoute(req, res, next) {
@@ -37,7 +38,7 @@ export async function addRoute(req, res, next) {
   try {
     connection = await pool.getConnection();
     await connection.beginTransaction();
-    await connection.execute('INSERT INTO routes (route_code, route_name, area_scope, source_name) VALUES (?, ?, ?, ?)', [value.routeCode, value.routeName, value.areaScope, 'admin']);
+    await connection.execute('INSERT INTO routes (route_code, route_name, area_scope, shakti_eligible, source_name) VALUES (?, ?, ?, ?, ?)', [value.routeCode, value.routeName, value.areaScope, value.shaktiEligible, 'admin']);
     for (const direction of ['Outbound', 'Inbound']) {
       const stops = direction === 'Outbound' ? value.stops : [...value.stops].reverse();
       const [result] = await connection.execute(

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
+import smallScene from '../assets/city-small.webp';
+import busScene from '../assets/bengaluru-bus.webp';
 import './AuthGatewayPage.css';
 
 const roles = ['passenger', 'conductor', 'admin'];
@@ -10,6 +12,13 @@ const roles = ['passenger', 'conductor', 'admin'];
 export default function AuthGatewayPage() {
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const [website, setWebsite] = useState('');
+  function validContact(value) {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) || /^(?:0|\+?91)?[6-9]\d{9}$/.test(value.replace(/[ ()-]/g, ''))) return true;
+    setMessage('Enter a valid email or Indian mobile number.');
+    setMessageType('error');
+    return false;
+  }
   const [role, setRole] = useState('passenger');
   const [passengerMode, setPassengerMode] = useState('login');
   const [passengerLoginMode, setPassengerLoginMode] = useState('password');
@@ -20,11 +29,10 @@ export default function AuthGatewayPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [registrationStage, setRegistrationStage] = useState('contacts');
-  const [registrationContactStep, setRegistrationContactStep] = useState('email');
-  const [registrationOtp, setRegistrationOtp] = useState({ email: '', mobile: '' });
-  const [registrationDemoCodes, setRegistrationDemoCodes] = useState({ email: '', mobile: '' });
-  const [registrationOtpRequested, setRegistrationOtpRequested] = useState({ email: false, mobile: false });
-  const [registrationTokens, setRegistrationTokens] = useState({ email: '', mobile: '' });
+  const [registrationOtp, setRegistrationOtp] = useState({ email: '' });
+  const [registrationDemoCodes, setRegistrationDemoCodes] = useState({ email: '' });
+  const [registrationOtpRequested, setRegistrationOtpRequested] = useState({ email: false });
+  const [registrationTokens, setRegistrationTokens] = useState({ email: '' });
   const [conductorId, setConductorId] = useState('');
   const [adminId, setAdminId] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
@@ -48,20 +56,15 @@ export default function AuthGatewayPage() {
 
   async function handlePassengerSubmit(event) {
     event.preventDefault();
+    if (passengerMode !== 'register' && !validContact(loginIdentifier)) return;
     if (passengerMode === 'register' && registrationStage === 'contacts') {
-      if (registrationContactStep === 'email' && !registrationTokens.email) {
+      if (!registrationTokens.email) {
         setMessage('Verify your email address to continue.');
         setMessageType('error');
         return;
       }
-      if (registrationContactStep === 'email') {
-        setRegistrationContactStep('mobile');
-        setMessage('Email verified. Next, verify your mobile number.');
-        setMessageType('success');
-        return;
-      }
-      if (!registrationTokens.mobile) {
-        setMessage('Verify your mobile number to continue.');
+      if (mobileNumber.trim() && !/^(?:0|\+?91)?[6-9]\d{9}$/.test(mobileNumber.replace(/[ ()-]/g, ''))) {
+        setMessage('Enter a valid 10-digit Indian mobile number.');
         setMessageType('error');
         return;
       }
@@ -85,11 +88,10 @@ export default function AuthGatewayPage() {
         await api.post('/auth/register', {
           fullName,
           email,
-          mobileNumber,
+          mobileNumber: mobileNumber.trim(),
           password,
           confirmPassword,
           emailVerificationToken: registrationTokens.email,
-          mobileVerificationToken: registrationTokens.mobile,
         });
       } else if (passengerMode === 'forgot') {
         await api.post('/auth/password-reset/confirm', {
@@ -122,6 +124,7 @@ export default function AuthGatewayPage() {
   }
 
   async function handleRequestOtp() {
+    if (!loginIdentifier.includes('@') || !validContact(loginIdentifier)) return;
     setBusy(true);
     setMessage('');
     setDemoOtp('');
@@ -140,18 +143,23 @@ export default function AuthGatewayPage() {
     }
   }
 
-  async function requestRegistrationOtp(channel) {
-    const identifier = channel === 'email' ? email : mobileNumber;
-    if (!identifier.trim()) return;
+  async function requestRegistrationOtp() {
+    const identifier = email;
+    if (!validContact(identifier)) return;
+    if (fullName.trim().length < 2 || !identifier.includes('@')) {
+      setMessage('Enter your full name and a valid email.');
+      setMessageType('error');
+      return;
+    }
     setBusy(true);
     setMessage('');
-    setRegistrationDemoCodes((current) => ({ ...current, [channel]: '' }));
+    setRegistrationDemoCodes((current) => ({ ...current, email: '' }));
     try {
-      const purpose = channel === 'email' ? 'email_verification' : 'mobile_verification';
-      const { data } = await api.post('/auth/otp/registration/request', { identifier, purpose });
-      setRegistrationOtpRequested((current) => ({ ...current, [channel]: true }));
-      setRegistrationTokens((current) => ({ ...current, [channel]: '' }));
-      setRegistrationDemoCodes((current) => ({ ...current, [channel]: data.demoCode || '' }));
+      const purpose = 'email_verification';
+      const { data } = await api.post('/auth/otp/registration/request', { identifier, purpose, website });
+      setRegistrationOtpRequested((current) => ({ ...current, email: true }));
+      setRegistrationTokens((current) => ({ ...current, email: '' }));
+      setRegistrationDemoCodes((current) => ({ ...current, email: data.demoCode || '' }));
       setMessage(data.message || 'A local demo verification code is available.');
       setMessageType('success');
     } catch (error) {
@@ -162,19 +170,19 @@ export default function AuthGatewayPage() {
     }
   }
 
-  async function verifyRegistrationOtp(channel) {
-    const identifier = channel === 'email' ? email : mobileNumber;
-    const code = registrationOtp[channel];
+  async function verifyRegistrationOtp() {
+    const identifier = email;
+    const code = registrationOtp.email;
     if (!code || code.length !== 6) return;
     setBusy(true);
     setMessage('');
     try {
-      const purpose = channel === 'email' ? 'email_verification' : 'mobile_verification';
+      const purpose = 'email_verification';
       const { data } = await api.post('/auth/otp/registration/verify', { identifier, purpose, otp: code });
-      setRegistrationTokens((current) => ({ ...current, [channel]: data.verificationToken }));
-      setRegistrationOtpRequested((current) => ({ ...current, [channel]: false }));
-      setRegistrationDemoCodes((current) => ({ ...current, [channel]: '' }));
-      setMessage(channel === 'email' ? 'Email verified.' : 'Mobile number verified.');
+      setRegistrationTokens((current) => ({ ...current, email: data.verificationToken }));
+      setRegistrationOtpRequested((current) => ({ ...current, email: false }));
+      setRegistrationDemoCodes((current) => ({ ...current, email: '' }));
+      setMessage('Email verified.');
       setMessageType('success');
     } catch (error) {
       setMessage(error.response?.data?.message || t('The verification code is invalid or expired. Request a new code.'));
@@ -185,6 +193,7 @@ export default function AuthGatewayPage() {
   }
 
   async function requestPasswordResetOtp() {
+    if (!validContact(loginIdentifier)) return;
     if (!loginIdentifier.trim()) return;
     setBusy(true);
     setMessage('');
@@ -237,9 +246,15 @@ export default function AuthGatewayPage() {
 
   return (
     <section className="gateway-screen" aria-labelledby="gateway-title">
+      <div className="gateway-city">
+        <picture>
+          <source media="(max-width: 780px)" srcSet="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" />
+          <img src={busScene} srcSet={smallScene + ' 740w, ' + busScene + ' 1422w'} sizes="53vw" alt={t('Bengaluru city bus')} width="1422" height="1106" />
+        </picture>
+      </div>
       <div className="gateway-card">
         <div className="gateway-heading">
-          <p className="gateway-kicker">BMTC · DIGITAL TICKETING</p>
+          <p className="gateway-kicker">BMTC · {t('Digital Ticketing')}</p>
           <h1 id="gateway-title">{t('Sign in to continue')}</h1>
           <p>{t('Choose your account type to sign in.')}</p>
         </div>
@@ -267,11 +282,10 @@ export default function AuthGatewayPage() {
                 setPassengerMode(passengerMode === 'login' ? 'register' : 'login');
                 setPassengerLoginMode('password');
                 setRegistrationStage('contacts');
-                setRegistrationContactStep('email');
-                setRegistrationOtp({ email: '', mobile: '' });
-                setRegistrationDemoCodes({ email: '', mobile: '' });
-                setRegistrationOtpRequested({ email: false, mobile: false });
-                setRegistrationTokens({ email: '', mobile: '' });
+                setRegistrationOtp({ email: '' });
+                setRegistrationDemoCodes({ email: '' });
+                setRegistrationOtpRequested({ email: false });
+                setRegistrationTokens({ email: '' });
                 setResetOtpRequested(false);
                 setMessage('');
                 setPassword('');
@@ -283,24 +297,27 @@ export default function AuthGatewayPage() {
 
             <form className="gateway-form" onSubmit={handlePassengerSubmit}>
               {passengerMode === 'register' && registrationStage === 'contacts' && (
-                <p className="gateway-registration-note">{t(registrationContactStep === 'email' ? 'Step 1 of 3 · Verify email' : 'Step 2 of 3 · Verify mobile number')}</p>
+                <p className="gateway-registration-note">{t('Verify email')}</p>
               )}
-              {passengerMode === 'register' && registrationStage === 'contacts' && registrationContactStep === 'email' && (
+              {passengerMode === 'register' && registrationStage === 'contacts' && (
+                <>
+                <label className="form-trap" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} /></label>
                 <label>{t('Full name')}
                   <input autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} minLength={2} maxLength={100} required />
                 </label>
+                </>
               )}
               {passengerMode === 'login' && (
                 <label>{t('Email or mobile number')}
                   <div className="gateway-inline-field">
                     <input type="text" autoComplete="username" maxLength={254} placeholder={t('Email or mobile number')} value={loginIdentifier} onChange={(event) => { setLoginIdentifier(event.target.value); setOtpRequested(false); setDemoOtp(''); setOtp(''); setPassengerLoginMode('password'); setMessage(''); }} required />
-                    <button className="gateway-inline-action" type="button" onClick={handleRequestOtp} disabled={busy || !loginIdentifier.trim()}>
+                    {loginIdentifier.includes('@') && <button className="gateway-inline-action" type="button" onClick={handleRequestOtp} disabled={busy || !loginIdentifier.trim()}>
                       {otpRequested ? t('Send again') : t('Get OTP')}
-                    </button>
+                    </button>}
                   </div>
                 </label>
               )}
-              {passengerMode === 'register' && registrationStage === 'contacts' && registrationContactStep === 'email' && (
+              {passengerMode === 'register' && registrationStage === 'contacts' && (
                 <label>{t('Email address')}
                   <div className="gateway-inline-field">
                     <input type="email" autoComplete="email" value={email} onChange={(event) => {
@@ -310,52 +327,30 @@ export default function AuthGatewayPage() {
                       setRegistrationOtpRequested((current) => ({ ...current, email: false }));
                       setRegistrationTokens((current) => ({ ...current, email: '' }));
                     }} maxLength={254} required />
-                    <button className="gateway-inline-action" type="button" onClick={() => requestRegistrationOtp('email')} disabled={busy || Boolean(registrationTokens.email) || !email.trim()}>
+                    <button className="gateway-inline-action" type="button" onClick={() => requestRegistrationOtp()} disabled={busy || Boolean(registrationTokens.email) || !email.trim()}>
                       {registrationTokens.email ? t('Verified') : registrationOtpRequested.email ? t('Send again') : t('Get OTP')}
                     </button>
                   </div>
                 </label>
               )}
-              {passengerMode === 'register' && registrationStage === 'contacts' && registrationContactStep === 'email' && registrationOtpRequested.email && !registrationTokens.email && (
+              {passengerMode === 'register' && registrationStage === 'contacts' && registrationOtpRequested.email && !registrationTokens.email && (
                 <div className="gateway-verification-row">
                   <div className="gateway-inline-field">
                     <input aria-label={t('Email verification code')} type="text" inputMode="numeric" autoComplete="one-time-code" placeholder={t('Email verification code')} value={registrationOtp.email} onChange={(event) => setRegistrationOtp((current) => ({ ...current, email: event.target.value.replace(/\D/g, '').slice(0, 6) }))} pattern="\d{6}" maxLength={6} />
-                    <button className="gateway-inline-action" type="button" onClick={() => verifyRegistrationOtp('email')} disabled={busy || registrationOtp.email.length !== 6}>{t('Verify')}</button>
+                    <button className="gateway-inline-action" type="button" onClick={() => verifyRegistrationOtp()} disabled={busy || registrationOtp.email.length !== 6}>{t('Verify')}</button>
                   </div>
                   {registrationDemoCodes.email && <p className="gateway-demo-code">{t('Local demo code')}: <strong>{registrationDemoCodes.email}</strong></p>}
                 </div>
               )}
-              {passengerMode === 'register' && registrationStage === 'contacts' && registrationContactStep === 'mobile' && (
-                <label>{t('Mobile number')}
-                  <div className="gateway-inline-field">
-                    <input type="tel" inputMode="tel" autoComplete="tel" placeholder="9876543210" value={mobileNumber} onChange={(event) => {
-                      setMobileNumber(event.target.value);
-                      setRegistrationOtp((current) => ({ ...current, mobile: '' }));
-                      setRegistrationDemoCodes((current) => ({ ...current, mobile: '' }));
-                      setRegistrationOtpRequested((current) => ({ ...current, mobile: false }));
-                      setRegistrationTokens((current) => ({ ...current, mobile: '' }));
-                    }} maxLength={16} required />
-                    <button className="gateway-inline-action" type="button" onClick={() => requestRegistrationOtp('mobile')} disabled={busy || Boolean(registrationTokens.mobile) || !mobileNumber.trim()}>
-                      {registrationTokens.mobile ? t('Verified') : registrationOtpRequested.mobile ? t('Send again') : t('Get OTP')}
-                    </button>
-                  </div>
+              {passengerMode === 'register' && registrationStage === 'contacts' && (
+                <label>{t('Mobile number (optional)')}
+                  <input type="tel" name="mobileNumber" autoComplete="tel" maxLength={20}
+                    value={mobileNumber} onChange={event => setMobileNumber(event.target.value)}/>
                 </label>
-              )}
-              {passengerMode === 'register' && registrationStage === 'contacts' && registrationContactStep === 'mobile' && registrationOtpRequested.mobile && !registrationTokens.mobile && (
-                <div className="gateway-verification-row">
-                  <div className="gateway-inline-field">
-                    <input aria-label={t('Mobile verification code')} type="text" inputMode="numeric" autoComplete="one-time-code" placeholder={t('Mobile verification code')} value={registrationOtp.mobile} onChange={(event) => setRegistrationOtp((current) => ({ ...current, mobile: event.target.value.replace(/\D/g, '').slice(0, 6) }))} pattern="\d{6}" maxLength={6} />
-                    <button className="gateway-inline-action" type="button" onClick={() => verifyRegistrationOtp('mobile')} disabled={busy || registrationOtp.mobile.length !== 6}>{t('Verify')}</button>
-                  </div>
-                  {registrationDemoCodes.mobile && <p className="gateway-demo-code">{t('Local demo code')}: <strong>{registrationDemoCodes.mobile}</strong></p>}
-                </div>
-              )}
-              {passengerMode === 'register' && registrationStage === 'contacts' && registrationContactStep === 'mobile' && (
-                <button className="gateway-text-button gateway-password-link" type="button" onClick={() => { setRegistrationContactStep('email'); setMessage(''); }}>{t('Back')}</button>
               )}
               {passengerMode === 'register' && registrationStage === 'password' && (
                 <>
-                  <p className="gateway-registration-note">{t('Email and mobile verified')}</p>
+                  <p className="gateway-registration-note">{t('Email verified.')}</p>
                   <label>{t('Password')}
                     <PasswordInput autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={72} required />
                   </label>
@@ -367,7 +362,7 @@ export default function AuthGatewayPage() {
               )}
               {passengerMode === 'login' && passengerLoginMode === 'password' && (
                 <label>{t('Password')}
-                  <PasswordInput autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={72} required />
+                  <PasswordInput autoComplete="current-password" placeholder={t('Enter password')} value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={72} required />
                 </label>
               )}
               {passengerMode === 'login' && passengerLoginMode === 'otp' && otpRequested && (
@@ -379,7 +374,7 @@ export default function AuthGatewayPage() {
                   <button className="gateway-text-button gateway-password-link" type="button" onClick={() => { setPassengerLoginMode('password'); setOtpRequested(false); setOtp(''); setDemoOtp(''); setMessage(''); }}>{t('Use password instead')}</button>
                 </>
               )}
-              {passengerMode === 'login' && passengerLoginMode === 'password' && (
+              {passengerMode === 'login' && passengerLoginMode === 'password' && (!loginIdentifier.trim() || loginIdentifier.includes('@')) && (
                 <button className="gateway-text-button gateway-password-link" type="button" onClick={() => {
                   setPassengerMode('forgot');
                   setResetOtpRequested(false);
@@ -391,9 +386,9 @@ export default function AuthGatewayPage() {
                 }}>{t('Forgot password?')}</button>
               )}
               {passengerMode === 'forgot' && (
-                <label>{t('Email or mobile number')}
+                <label>{t('Email address')}
                   <div className="gateway-inline-field">
-                    <input type="text" autoComplete="username" maxLength={254} placeholder={t('Email or mobile number')} value={loginIdentifier} onChange={(event) => {
+                    <input type="email" autoComplete="email" maxLength={254} placeholder={t('Email address')} value={loginIdentifier} onChange={(event) => {
                       setLoginIdentifier(event.target.value);
                       setResetOtpRequested(false);
                       setResetOtp('');
@@ -425,7 +420,7 @@ export default function AuthGatewayPage() {
               {message && role === 'passenger' && <p className={`gateway-message ${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>{t(message)}</p>}
               {(passengerMode === 'register' || (passengerMode === 'login' && (passengerLoginMode === 'password' || otpRequested)) || (passengerMode === 'forgot' && resetOtpRequested)) && (
                 <button className="gateway-submit" type="submit" disabled={busy}>
-                  {busy ? t('Please wait…') : passengerMode === 'register' ? registrationStage === 'contacts' ? t('Continue') : t('Create account') : passengerMode === 'forgot' ? t('Change password') : passengerLoginMode === 'otp' ? t('Verify and sign in') : t('Sign in')}
+                  {busy ? t('Please wait…') : passengerMode === 'register' ? registrationStage === 'contacts' ? t('Continue') : t('Create account') : passengerMode === 'forgot' ? t('Change password') : passengerLoginMode === 'otp' ? t('Verify and sign in') : t('Sign in to book')}
                 </button>
               )}
             </form>
@@ -473,3 +468,5 @@ export default function AuthGatewayPage() {
     </section>
   );
 }
+
+

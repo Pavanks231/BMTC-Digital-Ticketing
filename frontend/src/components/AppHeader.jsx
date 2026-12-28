@@ -4,23 +4,20 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 export default function AppHeader() {
   const { language, setLanguage, t } = useLanguage();
   const { pathname } = useLocation();
-  const isGateway = pathname === '/';
-  const isPassengerPortal = pathname.startsWith('/passenger');
-  const isConductorPortal = pathname.startsWith('/conductor');
-  const isAdminPortal = pathname.startsWith('/admin');
+  const showCatalogNav = pathname === '/routes';
 
   return (
     <header className="site-header">
       <div className="header-inner">
         <Link className="brand" to="/" aria-label={t('BMTC Digital Ticketing home')}>
-          <span className="brand-mark" aria-hidden="true">B</span>
+          <img className="bmtc-logo" src="/bmtc.webp" width="66" height="66" alt="BMTC" />
           <span className="brand-copy">
             <strong>BMTC</strong>
             <span>{t('Digital Ticketing')}</span>
           </span>
         </Link>
 
-        {!isGateway && !isPassengerPortal && !isConductorPortal && !isAdminPortal && (
+        {showCatalogNav && (
           <nav className="main-nav" aria-label={t('Main navigation')}>
             <NavLink to="/">{t('Home')}</NavLink>
             <NavLink to="/routes">{t('Routes')}</NavLink>
@@ -41,7 +38,7 @@ export default function AppHeader() {
             <span className="language-divider" aria-hidden="true">/</span>
             <span className={language === 'kn' ? 'selected' : ''}>ಕನ್ನಡ</span>
           </button>
-          {!isGateway && !isPassengerPortal && !isConductorPortal && !isAdminPortal && <Link className="header-cta" to="/passenger">{t('Get started')} <span aria-hidden="true">↗</span></Link>}
+          {showCatalogNav && <Link className="header-cta" to="/passenger">{t('Get started')} <span aria-hidden="true">↗</span></Link>}
         </div>
       </div>
     </header>

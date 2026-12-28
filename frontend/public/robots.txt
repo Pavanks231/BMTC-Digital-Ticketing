@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /api/
+Disallow: /admin
+Disallow: /conductor
+Disallow: /passenger
+Sitemap: https://preview.bmtc-digital-ticketing.pages.dev/sitemap.xml

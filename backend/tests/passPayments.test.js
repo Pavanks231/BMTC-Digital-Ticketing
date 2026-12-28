@@ -43,6 +43,8 @@ test('pass checkout with MySQL transactions', { skip: process.env.BMTC_PASS_PAYM
     release() {},
   }));
   t.mock.method(pool, 'execute', connection.execute.bind(connection));
+  await connection.query('CREATE TEMPORARY TABLE passenger_concessions (passenger_id BIGINT UNSIGNED, concession VARCHAR(20), verified_until DATE)');
+  await connection.query("INSERT INTO passenger_concessions VALUES (1, 'senior_citizen', CURRENT_DATE)");
   process.env.PAYMENT_PROVIDER = 'razorpay_test';
   process.env.RZP_KEY_ID = 'rzp_test_Fixture';
   process.env.RZP_KEY_SECRET = 'pass-test-secret';

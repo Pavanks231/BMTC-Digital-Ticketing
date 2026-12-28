@@ -10,7 +10,9 @@ This independent college project uses a sample Bengaluru route and fare catalog.
 
 ## Current progress
 
-**Phases 1-11** are implemented: frontend navigation, passenger and conductor authentication, a bus/route/stop catalog, static bus QR identification, conductor current-stop updates, passenger fare estimates and server-issued demo tickets, and conductor verification for passenger tickets and commuter/student passes. The conductor has one QR scanner for all three QR types; student-pass checks use the assigned route direction and starting stop without destination selection. The Express/MySQL API uses password hashes and role-specific HttpOnly session cookies. Demo data includes 200 route codes with direction/stop data, 20 fictional student-pass accounts for route 1000, one fictional conductor, and one sample bus trip.
+The application supports passenger, conductor, and admin workflows. Passengers can scan a bus QR, get a fare quote, and apply for student passes or concessions. Conductors manage active trips and verify tickets and passes with a unified scanner. Admins manage the route catalog, buses, conductors, and application reviews.
+
+The local app runs on Express and MySQL. The hosted demo uses Cloudflare Pages and Supabase Edge Functions with a separate PostgreSQL database and sample transit data.
 
 ## Run the frontend
 

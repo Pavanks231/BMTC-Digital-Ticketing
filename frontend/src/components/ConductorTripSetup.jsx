@@ -17,7 +17,7 @@ export default function ConductorTripSetup({ trip, onChange }) {
     let active = true;
     setLoading(true);
     api.get('/conductor/trip-options').then(({ data }) => {
-      if (active) { setChoices(data); setError(''); }
+      if (active) setChoices(data);
     }).catch(() => { if (active) setError('Could not load bus and route choices.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -34,6 +34,11 @@ export default function ConductorTripSetup({ trip, onChange }) {
       setSelection({ busId: '', routeDirectionId: '' });
       onChange(data.dashboard);
     } catch (requestError) {
+      if (!trip && requestError.response?.status === 409) {
+        setSelection(current => ({ ...current, busId: '' }));
+        setChoices(current => ({ ...current, buses: [] }));
+        setVersion(current => current + 1);
+      }
       setError(requestError.response?.data?.message || 'Could not update the trip. Please try again.');
     } finally { setBusy(false); }
   }
@@ -43,9 +48,10 @@ export default function ConductorTripSetup({ trip, onChange }) {
     {error && <p className="auth-message error" role="alert">{t(error)}</p>}
     {trip ? <>
       <div className="trip-control-actions">
-        <button className="button button-primary" disabled={busy || !atLastStop} onClick={() => updateTrip(true)}>{t(trip.direction === 'Outbound' ? 'Switch to inbound' : 'Switch to outbound')}</button>
+        <button className="button button-primary" disabled={busy || !atLastStop || trip.canReverse === false} onClick={() => updateTrip(true)}>{t(trip.direction === 'Outbound' ? 'Switch to inbound' : 'Switch to outbound')}</button>
         <button className="button button-secondary" disabled={busy || !atLastStop} onClick={() => updateTrip(false)}>{t('End trip and release bus')}</button>
       </div>
+      {atLastStop && trip.canReverse === false && <p className="dashboard-note">{t('A return route starting at this stop is unavailable.')}</p>}
       {!atLastStop && <p className="dashboard-note">{t('Update the current stop to the last stop to finish or reverse your trip.')}</p>}
       {busy && <p role="status">{t('Saving…')}</p>}
       <details><summary>{t('Permanent bus QR')}</summary>
@@ -63,8 +69,9 @@ export default function ConductorTripSetup({ trip, onChange }) {
       {!loading && !choices.buses.length && <p>{t('All buses are currently assigned. Refresh when a bus becomes available.')}</p>}
       <div className="trip-control-actions">
         <button className="button button-primary" disabled={busy || loading || !selection.busId || !selection.routeDirectionId}>{t(busy ? 'Saving…' : 'Start trip')}</button>
-        <button className="button button-secondary" type="button" disabled={busy || loading} onClick={() => { setSelection({ busId: '', routeDirectionId: '' }); setVersion(version + 1); }}>{t('Refresh choices')}</button>
+        <button className="button button-secondary" type="button" disabled={busy || loading} onClick={() => { setSelection({ busId: '', routeDirectionId: '' }); setError(''); setVersion(current => current + 1); }}>{t('Refresh choices')}</button>
       </div>
     </form>}
   </section>;
 }
+

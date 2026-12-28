@@ -1,0 +1,21 @@
+{
+  "currency": "INR",
+  "serviceType": "reported_bmtc_pass_rates",
+  "effectiveDate": "2026-11-05",
+  "sourceLabel": "Rates reported after the BMTC revision; source published 7 November 2026.",
+  "sourceUrl": "https://newsable.asianetnews.com/karnataka-news/bmtc-bus-pass-prices-hiked-bengaluru-check-new-daily-weekly-monthly-fares-here-articleshow-wvbnrfx",
+  "coverageNote": "These are media-reported rates, not verified against a current BMTC pass sale. BMTC previously described a ₹1,500 monthly pass as extended-area travel, so confirm the coverage of that monthly option before relying on it.",
+  "unlistedOptionsNote": "No current post-hike rate was found for Vayu Vajra airport passes, student passes, general annual passes, AC weekly passes, Express daily passes, or senior citizen daily/weekly passes.",
+  "options": [
+    { "code": "ordinary_daily", "serviceCode": "ordinary", "requiresExtendedRoute": false, "period": "Daily", "service": "Ordinary (non-AC)", "coverage": "Ordinary bus services", "price": 100 },
+    { "code": "ordinary_extended_daily", "serviceCode": "ordinary_extended", "requiresExtendedRoute": true, "period": "Daily", "service": "Ordinary extended", "coverage": "Extended-area ordinary routes", "price": 200 },
+    { "code": "ordinary_weekly", "serviceCode": "ordinary", "requiresExtendedRoute": false, "period": "Weekly", "service": "Ordinary (non-AC)", "coverage": "Ordinary bus services", "price": 420 },
+    { "code": "ordinary_extended_weekly", "serviceCode": "ordinary_extended", "requiresExtendedRoute": true, "period": "Weekly", "service": "Ordinary extended", "coverage": "Extended-area ordinary routes", "price": 680 },
+    { "code": "express_extended_weekly", "serviceCode": "express_extended", "requiresExtendedRoute": true, "period": "Weekly", "service": "Express extended", "coverage": "Extended-area express routes", "price": 875 },
+    { "code": "ordinary_monthly", "serviceCode": "ordinary", "requiresExtendedRoute": false, "period": "Monthly", "service": "Ordinary (non-AC)", "coverage": "Ordinary monthly service; confirm city/extended coverage", "price": 1500 },
+    { "code": "senior_monthly", "serviceCode": "ordinary", "requiresExtendedRoute": false, "period": "Monthly", "service": "Senior citizen (ordinary)", "coverage": "Senior citizen ordinary monthly pass", "price": 1350, "issueable": true, "requiresSeniorVerification": true },
+    { "code": "express_extended_monthly", "serviceCode": "express_extended", "requiresExtendedRoute": true, "period": "Monthly", "service": "Express extended", "coverage": "Extended-area express routes", "price": 1800 },
+    { "code": "ac_daily", "serviceCode": "ac", "requiresExtendedRoute": false, "period": "Daily", "service": "AC service", "coverage": "AC bus services", "price": 175 },
+    { "code": "ac_monthly", "serviceCode": "ac", "requiresExtendedRoute": false, "period": "Monthly", "service": "AC service", "coverage": "AC bus services", "price": 2500 }
+  ]
+}

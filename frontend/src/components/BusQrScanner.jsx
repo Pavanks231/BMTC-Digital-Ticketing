@@ -1,3 +1,4 @@
+import { Camera } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   Html5Qrcode,
@@ -94,7 +95,7 @@ export default function BusQrScanner({ onBusScanned }) {
       <div className="scanner-controls">
         {cameraState === 'stopped' ? (
           <button className="button button-primary scanner-button" type="button" onClick={startCamera}>
-            {t('Start camera scan')} <span aria-hidden="true">▣</span>
+            {t('Start camera scan')} <Camera size={20} aria-hidden="true"/>
           </button>
         ) : (
           <button className="button button-secondary scanner-button" type="button" onClick={stopCamera} disabled={cameraState === 'checking'}>
@@ -109,3 +110,4 @@ export default function BusQrScanner({ onBusScanned }) {
     </div>
   );
 }
+

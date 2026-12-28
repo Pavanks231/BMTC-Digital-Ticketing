@@ -1,3 +1,8 @@
+import { ScanQrCode } from 'lucide-react';
+import ConcessionEvidenceForm from '../components/ConcessionEvidenceForm.jsx';
+import { StudentApplication } from './StudentApplication.jsx';
+import TransitPage from './TransitPage.jsx';
+import { PortalMenu, Profile } from '../components/PortalTools.jsx';
 import { loadRazorpayCheckout, purchasePass } from '../services/checkout.js';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -14,6 +19,7 @@ const PASSENGER_CATEGORIES = [
   { key: 'child', label: 'Child' },
   { key: 'senior_citizen', label: 'Senior citizen' },
   { key: 'student', label: 'Student' },
+  { key: 'shakti', label: 'Shakti free ticket' },
 ];
 
 function initialPassengerCounts(passenger) {
@@ -22,6 +28,7 @@ function initialPassengerCounts(passenger) {
     general: studentHasPass ? '0' : '1',
     child: '0',
     senior_citizen: '0',
+    shakti: '0',
     student: studentHasPass ? '1' : '0',
   };
 }
@@ -62,10 +69,6 @@ export default function PassengerPage() {
   const [passIssuingCode, setPassIssuingCode] = useState('');
   const [passIssueNotice, setPassIssueNotice] = useState('');
   const [passIssueError, setPassIssueError] = useState('');
-  const [seniorDateOfBirth, setSeniorDateOfBirth] = useState('');
-  const [seniorApplicationBusy, setSeniorApplicationBusy] = useState(false);
-  const [seniorApplicationMessage, setSeniorApplicationMessage] = useState('');
-  const [seniorApplicationError, setSeniorApplicationError] = useState('');
   const [studentPass, setStudentPass] = useState(null);
   const [studentPassLoading, setStudentPassLoading] = useState(false);
   const [studentPassError, setStudentPassError] = useState('');
@@ -332,6 +335,10 @@ export default function PassengerPage() {
       if (paymentConfig.required && fareQuote?.fare?.total > 0) {
         if (!paymentConfig.enabled) throw new Error(paymentConfig.message || 'Online test payments are not configured.');
         const { data: orderData } = await api.post('/payments/ticket-order', bookingRequest);
+        if (orderData.ticket) {
+          completeTicketIssue(orderData.ticket);
+          return;
+        }
         const RazorpayCheckout = await loadRazorpayCheckout();
         if (!RazorpayCheckout) throw new Error('Secure checkout is unavailable in this browser.');
         const checkout = new RazorpayCheckout({
@@ -428,23 +435,6 @@ export default function PassengerPage() {
     }
   }
 
-  async function handleSeniorApplication(event) {
-    event.preventDefault();
-    setSeniorApplicationBusy(true);
-    setSeniorApplicationMessage('');
-    setSeniorApplicationError('');
-    try {
-      const { data } = await api.post('/passes/senior-verification', { dateOfBirth: seniorDateOfBirth });
-      setPassenger((current) => ({ ...current, seniorVerificationStatus: data.seniorVerificationStatus }));
-      setSeniorApplicationMessage(data.message);
-      setSeniorDateOfBirth('');
-    } catch (error) {
-      setSeniorApplicationError(error.response?.data?.message || 'Could not submit your senior-citizen application.');
-    } finally {
-      setSeniorApplicationBusy(false);
-    }
-  }
-
   async function handleRefreshTicketHistory() {
     setTicketHistoryLoading(true);
     setTicketHistoryError('');
@@ -464,6 +454,11 @@ export default function PassengerPage() {
   const otherTickets = ticketHistory.filter((ticket) => !['valid', 'used'].includes(ticket.status));
   const dashboardTicket = activeTickets[0] || null;
 
+  if (!checkingSession && passenger && passengerSection === 'student-application') return <><PortalMenu role='passenger'/><StudentApplication/></>;
+  if (!checkingSession && passenger && passengerSection === 'routes') return <><PortalMenu role="passenger"/><TransitPage passengerView /></>;
+  if (!checkingSession && passenger && passengerSection === 'profile') {
+    return <Profile role="passenger" account={passenger} pass={studentPass} tickets={ticketHistoryLoading || ticketHistoryError ? null : ticketHistory} passes={commuterPassesLoading || commuterPassesError ? null : commuterPasses} signOut={handleSignOut} />;
+  }
   if (!checkingSession && !passenger) return <Navigate to="/" replace />;
 
   return (
@@ -474,9 +469,10 @@ export default function PassengerPage() {
         <p className="eyebrow">{t('PASSENGER PORTAL')}</p>
 
         {checkingSession ? (
-          <p className="portal-description" role="status">{t('Checking your sign-in…')}</p>
+          <p className="portal-description morph-loading" role="status">{t('Checking your sign-in…')}</p>
         ) : passenger ? (
           <div className={`signed-in-view passenger-view-${passengerSection}`}>
+            <PortalMenu role="passenger" />
             {passengerSection === 'home' ? (
               <>
                 <div className="passenger-welcome">
@@ -495,7 +491,7 @@ export default function PassengerPage() {
                   <span className="passenger-live-dot" aria-hidden="true" />
                 </article>
                 <nav className="passenger-hub-grid" aria-label={t('Passenger services')}>
-                  <Link className="passenger-hub-card featured" to="/passenger/scan">
+                  <Link className="passenger-hub-card" to="/passenger/scan">
                     <span className="hub-card-index">01</span>
                     <span><strong>{t('Scan bus QR and book')}</strong><small>{t('Choose your destination and get a server-calculated fare.')}</small></span>
                     <span className="hub-card-arrow" aria-hidden="true">→</span>
@@ -515,20 +511,34 @@ export default function PassengerPage() {
                     <span><strong>{t('Commuter and senior passes')}</strong><small>{t('View pass options, eligibility, and issued passes.')}</small></span>
                     <span className="hub-card-arrow" aria-hidden="true">→</span>
                   </Link>
+                  <Link className="passenger-hub-card verification-shortcut" to="/passenger/verify-senior"><strong>{t('Verify senior citizen')}</strong><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
+                  <Link className="passenger-hub-card verification-shortcut" to="/passenger/verify-shakti"><strong>{t('Female verification (Shakti)')}</strong><span className="hub-card-arrow" aria-hidden="true">→</span></Link>
                 </nav>
               </>
-            ) : (
+            ) : passengerSection !== 'scan' && (
               <div className="task-page-heading">
                 <Link className="back-link" to="/passenger">← {t('Back to dashboard')}</Link>
                 <p className="eyebrow">{t('PASSENGER SERVICES')}</p>
-                <h1>{t({ scan: 'Scan bus QR and book', tickets: 'My tickets and receipts', 'student-pass': 'Student pass', passes: 'Commuter and senior passes' }[passengerSection] || 'Passenger services')}</h1>
+                <h1>{t({ scan: 'Scan bus QR and book', tickets: 'My tickets and receipts', 'student-pass': 'Student pass', passes: 'Commuter and senior passes', 'verify-senior': 'Verify senior citizen', 'verify-shakti': 'Female verification (Shakti)' }[passengerSection] || 'Passenger services')}</h1>
               </div>
             )}
-            {passengerSection === 'scan' && <section className="boarding-panel" aria-labelledby="boarding-title">
-              <p className="eyebrow">{t('STATIC BUS QR')}</p>
-              <h2 id="boarding-title">{t('Identify your bus')}</h2>
-              <p className="boarding-description">{t('Scan the code displayed inside the bus. We’ll confirm the bus, route, and current boarding stop.')}</p>
-              <p className="auth-hint">{t('One bus QR scan allows one ticket booking. Scan again to book another ticket.')}</p>
+            {['verify-senior', 'verify-shakti'].includes(passengerSection) && (
+              <section className="senior-verification-panel">
+                <h2>{t('Document verification')}</h2>
+                <p>{t(passengerSection === 'verify-senior'
+                  ? 'Senior concessions require verified proof of age.'
+                  : 'Shakti free travel covers eligible Karnataka residents on approved ordinary and express routes.')}</p>
+                {passenger.verifiedConcessions?.includes(passengerSection === 'verify-senior' ? 'senior_citizen' : 'shakti')
+                  ? <Link className="button button-primary" to="/passenger/scan">{t('Scan bus QR and book')}</Link>
+                  : <ConcessionEvidenceForm key={passengerSection} senior={passengerSection === 'verify-senior'}/>} 
+              </section>
+            )}
+            {passengerSection === 'scan' && <section className={boardingInfo ? 'boarding-panel' : 'scan-entry'} aria-label={t('Scan bus QR and book')}>
+              {!boardingInfo && <header className="scan-entry-heading">
+                <span className="scan-entry-icon"><ScanQrCode size={30} aria-hidden="true"/></span>
+                <h1>{t('Scan bus QR and book')}</h1>
+                <p>{t('Point your camera at the QR code inside the bus.')}</p>
+              </header>}
               {ticketIssueNotice && <p className="auth-message success" role="status">{t(ticketIssueNotice)}</p>}
               <Suspense fallback={<p className="auth-hint">{t('Preparing the QR scanner…')}</p>}>
                 <BusQrScanner onBusScanned={handleBusScanned} />
@@ -573,14 +583,14 @@ export default function PassengerPage() {
                       </label>
                       <fieldset className="fare-passenger-counts">
                         <legend>{t('Passengers in each category')}</legend>
-                        {PASSENGER_CATEGORIES.map(({ key, label }) => (
+                        {PASSENGER_CATEGORIES.filter(({ key }) => !['shakti', 'senior_citizen'].includes(key) || passenger.verifiedConcessions?.includes(key)).map(({ key, label }) => (
                           <label className="fare-count-row" htmlFor={`fare-count-${key}`} key={key}>
                             <span>{t(label)}</span>
                             <input
                               id={`fare-count-${key}`}
                               type="number"
                               min="0"
-                              max="50"
+                              max={['shakti', 'senior_citizen'].includes(key) ? 1 : 50}
                               step="1"
                               inputMode="numeric"
                               value={passengerCounts[key]}
@@ -621,7 +631,7 @@ export default function PassengerPage() {
                                 : t('{count} passengers', { count: item.count });
                               return (
                                 <li key={item.category}>
-                                  <span><strong>{t(label)}</strong><small>{detail}</small></span>
+                                  <span><strong>{t(label)}</strong><small>{detail}</small>{item.uncoveredFrom && <small>{t("Additional fare from {stop}", { stop: item.uncoveredFrom })}</small>}</span>
                                   <b>{formatCurrency(item.subtotal, fareQuote.fare.currency, language === 'kn' ? 'kn-IN' : 'en-IN')}</b>
                                 </li>
                               );
@@ -677,24 +687,9 @@ export default function PassengerPage() {
               {passCatalog?.options.some((option) => option.requiresSeniorVerification) && (
                 <section className="senior-verification-panel" aria-labelledby="senior-verification-title">
                   <h3 id="senior-verification-title">{t('Senior-citizen pass eligibility')}</h3>
-                  <p>{t('Submit your date of birth for admin review. The senior monthly pass is issued only after approval.')}</p>
-                  {passenger.seniorVerificationStatus === 'verified' ? (
-                    <p className="auth-message success" role="status">{t('Senior-citizen eligibility verified.')}</p>
-                  ) : passenger.seniorVerificationStatus === 'pending' ? (
-                    <p className="auth-hint" role="status">{t('Your application is waiting for admin review.')}</p>
-                  ) : (
-                    <form className="senior-verification-form" onSubmit={handleSeniorApplication}>
-                      <label htmlFor="senior-date-of-birth">
-                        {t('Date of birth')}
-                        <input id="senior-date-of-birth" type="date" max={new Date().toISOString().slice(0, 10)} value={seniorDateOfBirth} onChange={(event) => setSeniorDateOfBirth(event.target.value)} required />
-                      </label>
-                      <button className="button button-secondary" type="submit" disabled={seniorApplicationBusy}>
-                        {seniorApplicationBusy ? t('Submitting…') : t('Submit for admin review')}
-                      </button>
-                    </form>
-                  )}
-                  {seniorApplicationMessage && <p className="auth-message success" role="status">{t(seniorApplicationMessage)}</p>}
-                  {seniorApplicationError && <p className="auth-message error" role="alert">{t(seniorApplicationError)}</p>}
+                  {passenger.verifiedConcessions?.includes('senior_citizen')
+                    ? <p>{t('Senior-citizen eligibility verified.')}</p>
+                    : <Link to="/passenger/verify-senior">{t('Verify senior citizen')}</Link>}
                 </section>
               )}
               {passCatalogLoading && <p className="auth-hint" role="status">{t('Loading pass options…')}</p>}
@@ -704,7 +699,7 @@ export default function PassengerPage() {
                   <div className="regular-pass-grid">
                     {passCatalog.options.map((option) => {
                       const seniorNeedsApproval = option.requiresSeniorVerification
-                        && passenger.seniorVerificationStatus !== 'verified';
+                        && !passenger.verifiedConcessions?.includes('senior_citizen');
                       const eligibilityBlocked = option.issueable === false || seniorNeedsApproval;
                       return (
                         <article className="regular-pass-card" key={option.code}>
@@ -771,11 +766,10 @@ export default function PassengerPage() {
               </section>
             </section>}
 
-            {passengerSection === 'student-pass' && <section className="student-pass-section" aria-labelledby="student-pass-section-title">
+            {passengerSection === 'student-pass' && <section className="student-pass-section" aria-labelledby="student-pass-section-title"><StudentApplication inline/>
               <div className="pass-section-heading">
                 <p className="eyebrow">{t('STUDENT PASS')}</p>
-                <h2 id="student-pass-section-title">{t('Link your student pass')}</h2>
-                <p>{t('A unique pass number and one-time secret key are checked by the server before the pass is linked.')}</p>
+                <h2 id="student-pass-section-title">{t('Your student pass')}</h2>
               </div>
               <div className="coming-next">
                 <span className={studentPass ? 'coming-dot pass-verified' : 'coming-dot'} />
@@ -805,6 +799,7 @@ export default function PassengerPage() {
               ) : !studentPassLoading && passenger.hasValidStudentPass ? (
                 <p className="auth-message error" role="status">{t('Your verified pass is missing a route assignment. Contact the administrator.')}</p>
               ) : !studentPassLoading && (
+                <details className="existing-student-pass"><summary>{t('Already have a pass? Link it here')}</summary>
                 <form className="student-pass-link-form" onSubmit={handleLinkStudentPass}>
                   <label htmlFor="student-pass-number">
                     {t('Student pass number')}
@@ -836,7 +831,7 @@ export default function PassengerPage() {
                   <button className="button button-primary auth-submit" type="submit" disabled={studentPassLinking}>
                     {studentPassLinking ? t('Verifying pass…') : t('Link and verify pass')}
                   </button>
-                </form>
+                </form></details>
               )}
             </section>}
 
@@ -883,7 +878,7 @@ export default function PassengerPage() {
               )}
             </section>}
             {message && <p className={`auth-message ${messageType}`} role="status">{t(message)}</p>}
-            {passengerSection !== 'home' && <button className="button button-secondary auth-submit" type="button" onClick={handleSignOut}>{t('Sign out')}</button>}
+            {!['home', 'scan'].includes(passengerSection) && <button className="button button-secondary auth-submit" type="button" onClick={handleSignOut}>{t('Sign out')}</button>}
           </div>
         ) : (
           <>
@@ -923,3 +918,6 @@ export default function PassengerPage() {
     </section>
   );
 }
+
+
+

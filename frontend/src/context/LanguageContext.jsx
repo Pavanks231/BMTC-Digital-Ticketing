@@ -1,6 +1,39 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 const translations = {
+  'Mobile number (optional)': 'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ)',
+  'Admin tasks': 'ನಿರ್ವಾಹಕರ ಕಾರ್ಯಗಳು',
+  'Operations': 'ಕಾರ್ಯಾಚರಣೆಗಳು',
+  'Application reviews': 'ಅರ್ಜಿಗಳ ಪರಿಶೀಲನೆ',
+  'Bus QR codes': 'ಬಸ್ ಕ್ಯೂಆರ್ ಕೋಡ್‌ಗಳು',
+  'Student pass applications': 'ವಿದ್ಯಾರ್ಥಿ ಪಾಸ್ ಅರ್ಜಿಗಳು',
+  'Concession requests': 'ರಿಯಾಯಿತಿ ಅರ್ಜಿಗಳು',
+  'Bengaluru city bus': 'ಬೆಂಗಳೂರು ನಗರ ಬಸ್',
+  'Sign in to book': 'ಟಿಕೆಟ್ ಕಾಯ್ದಿರಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ',
+  'Enter a valid email or Indian mobile number.': 'ಮಾನ್ಯ ಇಮೇಲ್ ಅಥವಾ ಭಾರತೀಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.',
+  'Enter your full name and a valid email.': 'ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರು ಮತ್ತು ಮಾನ್ಯ ಇಮೇಲ್ ನಮೂದಿಸಿ.',
+  'Enter 2 to 200 stops, one per line.': 'ಪ್ರತಿ ಸಾಲಿಗೆ ಒಂದರಂತೆ ೨ ರಿಂದ ೨೦೦ ನಿಲ್ದಾಣಗಳನ್ನು ನಮೂದಿಸಿ.',
+  'Menu': 'ಮೆನು',
+  'Dashboard': 'ಮುಖಪುಟ',
+  'My profile': 'ನನ್ನ ಪ್ರೊಫೈಲ್',
+  'Not verified': 'ಪರಿಶೀಲನೆ ಆಗಿಲ್ಲ',
+  'Assigned bus': 'ನಿಯೋಜಿತ ಬಸ್',
+  'Active': 'ಸಕ್ರಿಯ',
+  'No active pass': 'ಸಕ್ರಿಯ ಪಾಸ್ ಇಲ್ಲ',
+  'A return route starting at this stop is unavailable.': 'ಈ ನಿಲ್ದಾಣದಿಂದ ಪ್ರಾರಂಭವಾಗುವ ಹಿಂತಿರುಗುವ ಮಾರ್ಗ ಲಭ್ಯವಿಲ್ಲ.',
+  'Verify email': 'ಇಮೇಲ್ ಪರಿಶೀಲಿಸಿ',
+  'Check your email for a six-digit code.': 'ಆರು ಅಂಕಿಯ ಕೋಡ್‌ಗಾಗಿ ನಿಮ್ಮ ಇಮೇಲ್ ಪರಿಶೀಲಿಸಿ.',
+  'No active account found. Please sign up first.': 'ಸಕ್ರಿಯ ಖಾತೆ ಕಂಡುಬಂದಿಲ್ಲ. ಮೊದಲು ನೋಂದಾಯಿಸಿ.',
+  'This email is already registered. Please sign in.': 'ಈ ಇಮೇಲ್ ಈಗಾಗಲೇ ನೋಂದಾಯಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+  'Email delivery is unavailable. Please try again later.': 'ಇಮೇಲ್ ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ನಂತರ ಪ್ರಯತ್ನಿಸಿ.',
+  'Verify senior citizen': 'ಹಿರಿಯ ನಾಗರಿಕರ ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಿ',
+  'Female verification (Shakti)': 'ಮಹಿಳಾ ಪ್ರಯಾಣಿಕರ ಪರಿಶೀಲನೆ (ಶಕ್ತಿ)',
+  'DigiLocker verification': 'ಡಿಜಿಲಾಕರ್ ಪರಿಶೀಲನೆ',
+  'Shakti free ticket': 'ಶಕ್ತಿ ಉಚಿತ ಟಿಕೆಟ್',
+  'Senior concessions require verified proof of age.': 'ಹಿರಿಯ ನಾಗರಿಕರ ರಿಯಾಯಿತಿಗೆ ಪರಿಶೀಲಿಸಿದ ವಯಸ್ಸಿನ ದಾಖಲೆ ಅಗತ್ಯ.',
+  'Shakti free travel covers eligible Karnataka residents on approved ordinary and express routes.': 'ಕರ್ನಾಟಕದ ಅರ್ಹ ನಿವಾಸಿಗಳು ಅನುಮೋದಿತ ಸಾಮಾನ್ಯ ಮತ್ತು ಎಕ್ಸ್‌ಪ್ರೆಸ್ ಮಾರ್ಗಗಳಲ್ಲಿ ಶಕ್ತಿ ಯೋಜನೆಯಡಿ ಉಚಿತವಾಗಿ ಪ್ರಯಾಣಿಸಬಹುದು.',
+  'Verification will open after this project receives DigiLocker requester approval.': 'ಈ ಯೋಜನೆಗೆ ಡಿಜಿಲಾಕರ್ ಅನುಮೋದನೆ ದೊರೆತ ನಂತರ ಪರಿಶೀಲನೆ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ.',
+  'Confirmed Shakti-eligible route within Karnataka': 'ಕರ್ನಾಟಕದೊಳಗಿನ ಶಕ್ತಿ ಯೋಜನೆಗೆ ಅರ್ಹವೆಂದು ದೃಢಪಟ್ಟ ಮಾರ್ಗ',
 "Choose your bus and route": "ನಿಮ್ಮ ಬಸ್ ಮತ್ತು ಮಾರ್ಗ ಆಯ್ಕೆಮಾಡಿ",
 "Trip controls and bus QR": "ಪ್ರಯಾಣ ನಿಯಂತ್ರಣ ಮತ್ತು ಬಸ್ ಕ್ಯೂಆರ್",
 "Switch to inbound": "ಹಿಂದಿರುಗುವ ದಿಕ್ಕಿಗೆ ಬದಲಿಸಿ",
@@ -44,6 +77,7 @@ const translations = {
   'Razorpay test keys must be configured in backend/.env before checkout is available.': 'ಪಾವತಿಗಾಗಿ backend/.env ನಲ್ಲಿ ರೇಜರ್‌ಪೇ ಪರೀಕ್ಷಾ ಕೀಲಿಗಳನ್ನು ಹೊಂದಿಸಿ.',
   'Digital ticketing': 'ಡಿಜಿಟಲ್ ಟಿಕೆಟಿಂಗ್',
   'Digital Ticketing': 'ಡಿಜಿಟಲ್ ಟಿಕೆಟಿಂಗ್',
+  'Enter password': 'ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ',
   'Back to dashboard': 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ಗೆ ಹಿಂತಿರುಗಿ',
   'Choose what you need for your journey.': 'ನಿಮ್ಮ ಪ್ರಯಾಣಕ್ಕೆ ಬೇಕಾದ ಆಯ್ಕೆಯನ್ನು ಆರಿಸಿ.',
   'Active ticket on your journey': 'ನಿಮ್ಮ ಪ್ರಯಾಣದ ಸಕ್ರಿಯ ಟಿಕೆಟ್',
@@ -792,3 +826,7 @@ export function LanguageProvider({ children }) {
 export function useLanguage() {
   return useContext(LanguageContext);
 }
+
+
+
+

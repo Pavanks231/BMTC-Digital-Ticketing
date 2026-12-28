@@ -1,5 +1,5 @@
 const MAX_PASSENGERS = 50;
-const CATEGORY_SET = new Set(['general', 'child', 'senior_citizen', 'student']);
+const CATEGORY_SET = new Set(['general', 'child', 'senior_citizen', 'student', 'shakti']);
 const BOOKING_TOKEN_PATTERN = /^[A-Za-z0-9_-]{40,64}$/;
 
 export function normalizeFareQuote(input = {}) {

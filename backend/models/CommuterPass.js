@@ -1,3 +1,4 @@
+import { getVerifiedConcessions } from './Passenger.js';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../config/database.js';
 
@@ -90,8 +91,8 @@ export async function checkPassEligibility(connection, passengerId, option) {
     [passengerId],
   );
   if (!passengerRows.length) throw new PassIssueError('Passenger account is inactive.', 404);
-  if (option.requiresSeniorVerification && passengerRows[0].senior_verification_status !== 'verified') {
-    throw new PassIssueError('Admin approval of your senior-citizen application is required before issuing this pass.', 403);
+  if (option.requiresSeniorVerification && !(await getVerifiedConcessions(passengerId, connection)).includes('senior_citizen')) {
+    throw new PassIssueError('Verify your senior eligibility before purchasing this pass.', 403);
   }
 }
 

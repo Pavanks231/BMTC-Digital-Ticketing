@@ -22,7 +22,13 @@ function fakeConnection() {
   };
 }
 
-test('ticket creation recalculates inside a transaction and commits the stored quote', async () => {
+test('demo ticket creation recalculates inside a transaction and commits the stored quote', async (t) => {
+  const previousProvider = process.env.PAYMENT_PROVIDER;
+  process.env.PAYMENT_PROVIDER = 'demo';
+  t.after(() => {
+    if (previousProvider === undefined) delete process.env.PAYMENT_PROVIDER;
+    else process.env.PAYMENT_PROVIDER = previousProvider;
+  });
   const connection = fakeConnection();
   let saved;
   let quoteOptions;

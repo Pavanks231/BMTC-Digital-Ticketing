@@ -60,7 +60,7 @@ function BusStaticQr({ bus, t }) {
   );
 }
 
-export default function TransitPage() {
+export default function TransitPage({ passengerView = false }) {
   const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [routes, setRoutes] = useState([]);
@@ -74,6 +74,7 @@ export default function TransitPage() {
   const [detailError, setDetailError] = useState('');
 
   useEffect(() => {
+    if (passengerView) return;
     let cancelled = false;
     api.get('/transit/buses')
       .then(({ data }) => {
@@ -83,7 +84,7 @@ export default function TransitPage() {
         if (!cancelled) setBusError(error.response?.data?.message || 'Could not load the bus register.');
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [passengerView]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -162,7 +163,7 @@ export default function TransitPage() {
 
   return (
     <section className="transit-page page-width">
-      <Link className="back-link" to="/">← {t('Back to home')}</Link>
+      <Link className="back-link" to={passengerView ? "/passenger" : "/"}>← {t('Back to home')}</Link>
 
       <header className="transit-heading">
         <div>
@@ -176,7 +177,7 @@ export default function TransitPage() {
         </div>
       </header>
 
-      <section className="bus-register" aria-labelledby="bus-register-title">
+      {!passengerView && <section className="bus-register" aria-labelledby="bus-register-title">
         <div className="transit-section-heading">
           <div>
             <p className="eyebrow">{t('FLEET')}</p>
@@ -203,7 +204,7 @@ export default function TransitPage() {
         ) : (
           <p className="transit-empty-inline">{catalogLoading ? t('Loading bus register…') : t('No active buses are currently listed.')}</p>
         )}
-      </section>
+      </section>}
 
       <section className="route-management" aria-labelledby="route-management-title">
         <div className="transit-section-heading route-management-heading">

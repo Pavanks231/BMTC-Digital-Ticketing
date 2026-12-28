@@ -1,3 +1,4 @@
+import { PortalMenu } from '../components/PortalTools.jsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
@@ -31,6 +32,7 @@ export default function AdminBusQrsPage() {
 
   return (
     <section className="admin-page page-width">
+    <PortalMenu role="admin"/>
       <Link className="back-link" to="/admin">← {t('Back to admin')}</Link>
       <header className="admin-qr-heading">
         <p className="eyebrow">{t('ADMIN PORTAL')}</p>
@@ -38,7 +40,7 @@ export default function AdminBusQrsPage() {
         <p>{t('Each QR identifies one bus. Keep its QR when the bus route changes.')}</p>
       </header>
       {error && <p className="admin-error" role="alert">{t(error)}</p>}
-      {loading && <p role="status">{t('Loading bus QR codes…')}</p>}
+      {loading && <p className="morph-loading" role="status">{t('Loading bus QR codes…')}</p>}
       {!loading && !error && buses.length === 0 && <p>{t('No buses have been added yet.')}</p>}
       <div className="admin-qr-grid">
         {buses.map(bus => (

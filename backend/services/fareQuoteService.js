@@ -1,8 +1,11 @@
+import { findPassCoverage } from './studentPassCoverage.js';
+import { getVerifiedConcessions } from '../models/Passenger.js';
 import fareConfig from '../database/data/ordinary_fare_chart.json' with { type: 'json' };
 import {
   findActiveOrdinaryFareRates,
   findBusFareQuoteContext,
   findCurrentVerifiedStudentPass,
+  findRouteStudentPasses,
 } from '../models/TransitCatalog.js';
 import { calculateFare } from './fareCalculator.js';
 
@@ -86,7 +89,23 @@ export async function createFareQuote(
   const studentCount = passengerCounts
     .filter((item) => item.category === 'student')
     .reduce((sum, item) => sum + item.count, 0);
-  const verifiedStudentPass = studentCount > 0
+  let coverage;
+  let routePass;
+  if (studentCount > 0 && context.stops.every(stop => Number.isSafeInteger(stop.id))) {
+    const loadRoutePasses = dependencies.findRouteStudentPasses ?? findRouteStudentPasses;
+    const passes = await loadRoutePasses(passengerId, dependencies.executor);
+    const busStops = context.stops.map(stop => stop.id);
+    const from = context.stops.indexOf(boardingStop);
+    const to = context.stops.indexOf(destinationStop);
+    for (const pass of passes) {
+      const match = findPassCoverage(pass.legs, busStops, from, to);
+      if (match && (!coverage || (match.chargeFromIndex ?? to) > (coverage.chargeFromIndex ?? to))) {
+        coverage = match;
+        routePass = pass;
+      }
+    }
+  }
+  const verifiedStudentPass = routePass ?? (studentCount > 0
     ? await findStudentPass(
       passengerId,
       context.trip.routeCode,
@@ -94,9 +113,22 @@ export async function createFareQuote(
       boardingStop.sequence,
       dependencies.executor,
     )
-    : null;
+    : null);
   const studentPassVerifiedCount = verifiedStudentPass ? Math.min(studentCount, 1) : 0;
 
+  const concessions = passengerCounts.filter(item => ['senior_citizen', 'shakti'].includes(item.category));
+  const category = concessions[0]?.category;
+  if (category) {
+    if (concessions.length !== 1 || concessions[0].count !== 1 || studentPassVerifiedCount) {
+      throw new FareQuoteError('Choose one personal concession for the verified passenger.', 422);
+    }
+    const loadConcessions = dependencies.getVerifiedConcessions ?? getVerifiedConcessions;
+    const verified = await loadConcessions(passengerId, dependencies.executor);
+    if (!verified.includes(category)) throw new FareQuoteError('Verify your eligibility before booking this concession.', 403);
+    if (category === 'shakti' && (!context.trip.shaktiEligible || !['ordinary', 'express'].includes(context.bus.service_type))) {
+      throw new FareQuoteError('Shakti free travel is unavailable on this service or route.', 422);
+    }
+  }
   let fare;
   const measuredDistance = routeDistanceBetween(context.stops, boardingStop.sequence, destinationStop.sequence);
   try {
@@ -105,12 +137,31 @@ export async function createFareQuote(
       measuredDistanceKm: measuredDistance?.distanceKm ?? null,
       distanceSource: measuredDistance?.source,
       passengerCounts,
+      shaktiVerified: category === 'shakti',
       ratesByStage: fareSchedule.ratesByStage,
       studentPassVerifiedCount,
       stopIntervalsPerStage: fareConfig.stopIntervalsPerStage,
       distancePerStageKm: fareConfig.distancePerStageKm,
       currency: fareSchedule.schedule.currency,
     });
+    if (coverage && coverage.chargeFromIndex !== null) {
+      const boundary = context.stops[coverage.chargeFromIndex];
+      const distance = routeDistanceBetween(context.stops, boundary.sequence, destinationStop.sequence);
+      const supplement = calculateFare({
+        stopIntervalCount: destinationStop.sequence - boundary.sequence,
+        measuredDistanceKm: distance?.distanceKm,
+        distanceSource: distance?.source,
+        passengerCounts: [{ category: 'student', count: 1 }],
+        ratesByStage: fareSchedule.ratesByStage,
+        stopIntervalsPerStage: fareConfig.stopIntervalsPerStage,
+        distancePerStageKm: fareConfig.distancePerStageKm,
+      });
+      const studentLine = fare.lineItems.find(item => item.category === 'student' && item.verifiedPassCount);
+      studentLine.uncoveredFare = supplement.total;
+      studentLine.uncoveredFrom = boundary.name;
+      studentLine.subtotal = Math.round((studentLine.subtotal + supplement.total) * 100) / 100;
+      fare.total = Math.round((fare.total + supplement.total) * 100) / 100;
+    }
   } catch (error) {
     if (error instanceof RangeError) throw new FareQuoteError(error.message, 422);
     throw error;
@@ -141,3 +192,4 @@ export async function createFareQuote(
     },
   };
 }
+

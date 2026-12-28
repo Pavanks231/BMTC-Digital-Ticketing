@@ -1,0 +1,26 @@
+.account-page { padding-block: 24px 56px; max-width: 780px; }
+.portal-tools { display:flex; align-items:flex-start; gap:10px; width:100%; margin:0 auto 18px; text-align:left; }
+.portal-tools details { flex:1; min-width:0; }
+.portal-tools summary, .portal-tools a { display:flex; align-items:center; gap:9px; min-height:44px; border-radius:28px; padding:9px 16px; font-size:14px; font-weight:650; cursor:pointer; color:var(--navy); text-decoration:none; }
+.portal-tools summary { width:fit-content; list-style:none; background:var(--navy); color:white; }
+.portal-tools summary::-webkit-details-marker { display:none; }
+.portal-tools summary::after { content:''; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); margin-left:4px; }
+.portal-tools details[open] summary::after { transform:translateY(2px) rotate(225deg); }
+.portal-tools nav { display:flex; flex-wrap:wrap; gap:4px; background:white; padding:6px; margin-top:8px; border:1px solid var(--line); border-radius:24px; }
+.portal-tools a:hover,.portal-tools a.active { background:var(--orange-soft); }
+.profile-pill { background:white; border:1px solid var(--line); }
+.account-sheet { background:white; border:1px solid var(--line); border-radius:24px; overflow:hidden; box-shadow:0 12px 32px #0b1c340b; }
+.account-intro { padding:28px; background:linear-gradient(110deg,var(--navy-dark),#842455); color:white; overflow-wrap:anywhere; }
+.account-intro p { color:var(--orange-soft); margin:0 0 8px; font-size:13px; }
+.account-intro h1 { color:white; margin:0; font-size:clamp(23px,4vw,32px); }
+.account-sheet dl { padding:0 24px; margin:0; }
+.account-sheet dl div,.account-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:18px 0; border-bottom:1px solid var(--line); }
+.account-sheet dt { color:var(--muted); }
+.account-sheet dd { margin:0; overflow-wrap:anywhere; font-weight:650; }
+.account-actions { padding:20px 24px; color:var(--navy); }
+@media(max-width:650px) {
+  .portal-tools {flex-wrap:wrap;}
+  .portal-tools details[open] {flex-basis:100%;}
+  .portal-tools details[open] nav {flex-direction:column;}
+  .portal-tools a,.portal-tools summary {padding-inline:12px;}
+}

@@ -45,6 +45,7 @@ try {
     }
   }
 
+  await ensureColumn('student_pass_applications', 'college_document_image', 'MEDIUMBLOB NULL');
   await ensureColumn('buses', 'service_type', "ENUM('ordinary', 'express', 'ac', 'vayu_vajra') NOT NULL DEFAULT 'ordinary' AFTER registration_number");
   if (process.env.NODE_ENV !== 'production') {
     for (const registrationNumber of demoBusData.buses) {
@@ -54,6 +55,11 @@ try {
         [registrationNumber, demoBusData.serviceType],
       );
     }
+  }
+  await ensureColumn('routes', 'shakti_eligible', 'BOOLEAN NOT NULL DEFAULT FALSE');
+  const [ticketCategories] = await connection.query("SHOW COLUMNS FROM ticket_passenger_counts LIKE 'category'");
+  if (!ticketCategories[0].Type.includes("'shakti'")) {
+    await connection.query("ALTER TABLE ticket_passenger_counts MODIFY category ENUM('general','child','senior_citizen','student','shakti') NOT NULL");
   }
   await ensureColumn('routes', 'area_scope', "ENUM('city', 'extended') NOT NULL DEFAULT 'city' AFTER route_name");
   await ensureColumn('passengers', 'date_of_birth', 'DATE NULL AFTER password_hash');
@@ -347,3 +353,4 @@ try {
 } finally {
   await pool.end();
 }
+

@@ -41,7 +41,7 @@ test('fare quote derives route distance and applies only a verified account pass
     passengerId: 12,
     passengerCounts: [
       { category: 'student', count: 2 },
-      { category: 'senior_citizen', count: 1 },
+      { category: 'general', count: 1 },
     ],
   }, dependencies({ validPass: true }));
 
@@ -51,7 +51,7 @@ test('fare quote derives route distance and applies only a verified account pass
   assert.equal(quote.fare.stopIntervalCount, 2);
   assert.equal(quote.fare.lineItems[0].verifiedPassCount, 1);
   assert.equal(quote.fare.lineItems[0].billableCount, 1);
-  assert.equal(quote.fare.total, 18);
+  assert.equal(quote.fare.total, 20);
   assert.equal(quote.ticketRecord.studentPassId, 88);
 });
 
@@ -66,6 +66,29 @@ test('students without a verified pass are charged the adult fare', async () => 
   assert.equal(quote.fare.lineItems[0].verifiedPassCount, 0);
   assert.equal(quote.fare.total, 10);
   assert.equal(quote.ticketRecord.studentPassId, null);
+});
+
+test('personal concessions require verified eligibility and apply once to the account holder', async () => {
+  const quote = (category, verified, { count = 1, service = 'ordinary', routeEligible = true, companions = [] } = {}) =>
+    createFareQuote({
+      registrationNumber: 'TEST-BUS-001', passengerId: 12, destinationStopSequence: 4,
+      passengerCounts: [{ category, count }, ...companions],
+    }, {
+      ...dependencies({ tripContext: {
+        ...context, bus: { ...context.bus, service_type: service },
+        trip: { ...context.trip, shaktiEligible: routeEligible },
+      } }),
+      getVerifiedConcessions: async id => id === 12 ? verified : [],
+    });
+  for (const category of ['senior_citizen', 'shakti']) {
+    await assert.rejects(quote(category, []), { status: 403 });
+    await assert.rejects(quote(category, [category], { count: 2 }), { status: 422 });
+  }
+  assert.equal((await quote('senior_citizen', ['senior_citizen'])).fare.total, 8);
+  assert.equal((await quote('shakti', ['shakti'])).fare.total, 0);
+  assert.equal((await quote('shakti', ['shakti'], { service: 'express', companions: [{ category: 'general', count: 1 }] })).fare.total, 10);
+  await assert.rejects(quote('shakti', ['shakti'], { routeEligible: false }), { status: 422 });
+  await assert.rejects(quote('shakti', ['shakti'], { service: 'ac' }), { status: 422 });
 });
 
 test('a verified student pass does not apply to a different route', async () => {
@@ -94,4 +117,26 @@ test('fare quote rejects buses without trips and destinations not ahead on the r
     createFareQuote({ registrationNumber: 'TEST-BUS-001', destinationStopSequence: 1, passengerId: 1, passengerCounts: [{ category: 'general', count: 1 }] }, dependencies()),
     (error) => error instanceof FareQuoteError && error.status === 422,
   );
+});
+
+test('student annual pass quotes only the uncovered segment', async () => {
+  const tripContext = {
+    ...context,
+    stops: context.stops.map((stop, index) => ({ ...stop, id: index + 1, distanceFromStartKm: index * 2 })),
+  };
+  const rates = { ...fareSchedule, ratesByStage: new Map([...fareSchedule.ratesByStage, [2, { adult: 18 }]]) };
+  const makeQuote = destinationStopSequence => createFareQuote({
+    registrationNumber: 'TEST-BUS-001',
+    destinationStopSequence,
+    passengerId: 12,
+    passengerCounts: [{ category: 'student', count: 1 }],
+  }, {
+    ...dependencies({ tripContext, rates }),
+    findRouteStudentPasses: async () => [{ id: 90, legs: [[1, 2, 3]] }],
+  });
+  assert.equal((await makeQuote(3)).fare.total, 0);
+  const partial = await makeQuote(4);
+  assert.equal(partial.fare.total, 10);
+  assert.equal(partial.fare.lineItems[0].uncoveredFrom, 'Middle stop');
+  assert.equal(partial.ticketRecord.studentPassId, 90);
 });

@@ -31,11 +31,12 @@ export async function findStudentPassForAssistedTicket(connection, passPublicId)
     `SELECT sp.student_pass_id, sp.passenger_id, sp.route_code, pass_route.route_name,
             sp.route_direction_id, sp.boarding_stop_sequence,
             pass_direction.direction_name, starting_stop.stop_name AS starting_point,
-            sp.status,
+            sp.status, (a.application_id IS NOT NULL) AS annual_pass,
             p.is_active AS passenger_is_active,
             (CURDATE() BETWEEN sp.valid_from AND sp.valid_until) AS pass_is_current
        FROM student_passes sp
        JOIN passengers p ON p.passenger_id = sp.passenger_id
+       LEFT JOIN student_pass_applications a ON a.pass_id=sp.student_pass_id AND a.status='approved'
        LEFT JOIN routes pass_route ON pass_route.route_code = sp.route_code
        LEFT JOIN route_directions pass_direction ON pass_direction.route_direction_id = sp.route_direction_id
        LEFT JOIN route_stops starting_rs
@@ -52,6 +53,7 @@ export async function findStudentPassForAssistedTicket(connection, passPublicId)
   return {
     id: Number(row.student_pass_id),
     passengerId: Number(row.passenger_id),
+    annualPass: Boolean(row.annual_pass),
     routeCode: row.route_code,
     routeName: row.route_name,
     routeDirectionId: row.route_direction_id === null ? null : Number(row.route_direction_id),
@@ -65,3 +67,4 @@ export async function findStudentPassForAssistedTicket(connection, passPublicId)
       && Boolean(row.pass_is_current),
   };
 }
+

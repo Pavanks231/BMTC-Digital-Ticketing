@@ -123,6 +123,14 @@ export async function completePassengerPasswordReset({ otpId, passengerId, passw
   }
 }
 
+export async function getVerifiedConcessions(passengerId, executor = pool) {
+  const [rows] = await executor.execute(
+    'SELECT concession FROM passenger_concessions WHERE passenger_id = ? AND verified_until >= CURRENT_DATE',
+    [passengerId],
+  );
+  return rows.map(row => row.concession);
+}
+
 export async function findPublicPassengerById(passengerId) {
   const [rows] = await pool.execute(
     `SELECT p.passenger_id, p.full_name, p.email, p.created_at,
@@ -150,5 +158,6 @@ export async function findPublicPassengerById(passengerId) {
     createdAt: passenger.created_at,
     hasValidStudentPass: Boolean(passenger.has_valid_student_pass),
     seniorVerificationStatus: passenger.senior_verification_status,
+    verifiedConcessions: await getVerifiedConcessions(passengerId),
   };
 }
